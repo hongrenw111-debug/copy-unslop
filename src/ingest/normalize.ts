@@ -94,10 +94,10 @@ export function detectLocale(text: string, hint?: LocaleOption): Locale {
   const latinCount = (text.match(/[A-Za-z]/g) ?? []).length;
 
   const cjkTotal = hanCount + kanaCount;
-  if (kanaCount >= 2 && cjkTotal > 0 && kanaCount / cjkTotal >= 0.15) {
+  if (kanaCount >= 2 && cjkTotal > 0 && kanaCount / cjkTotal >= 0.15 && cjkTotal >= latinCount * 0.12) {
     return "ja";
   }
-  if (kanaCount >= 3 && hanCount === 0) {
+  if (kanaCount >= 3 && hanCount === 0 && kanaCount >= latinCount * 0.12) {
     return "ja";
   }
   if (hanCount >= 2 && (hanCount >= latinCount * 0.15 || latinCount === 0)) {

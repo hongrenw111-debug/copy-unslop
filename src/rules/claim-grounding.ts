@@ -1,4 +1,10 @@
-import { foldFullWidthAscii, type Finding, type Locale, type NormalizedDocument } from "../domain/types.js";
+import {
+  foldFullWidthAscii,
+  maskMarkdownNonProse,
+  type Finding,
+  type Locale,
+  type NormalizedDocument,
+} from "../domain/types.js";
 
 const CN_DIGIT_MAP: Readonly<Record<string, string>> = {
   零: "0",
@@ -403,9 +409,11 @@ export function evaluateClaimGrounding(
   const hasFacts = cleanFacts.length > 0;
   const factTokens = hasFacts ? buildFactTokenSet(cleanFacts, doc.locale) : new Set<string>();
   const factsLower = foldFullWidthAscii(cleanFacts.join("\n")).toLowerCase();
-  const scanText = foldFullWidthAscii(text);
+  const shouldMaskMd = doc.sourceKind === "markdown" && doc.channel !== "social" && doc.channel !== "ad";
+  const proseText = shouldMaskMd ? maskMarkdownNonProse(text) : text;
+  const scanText = foldFullWidthAscii(proseText);
 
-  const numericClaims = extractNumericClaims(text, doc.locale);
+  const numericClaims = extractNumericClaims(proseText, doc.locale);
   const findings: Finding[] = [];
   const seen = new Set<string>();
 
@@ -430,6 +438,7 @@ export function evaluateClaimGrounding(
         basis: "Fact whitelist grounding",
       });
     } else if (item.highRiskWithoutFacts) {
+      if (hasClaimNegation(scanText, item.start, item.end, doc.locale)) continue;
       const key = `unv::${item.start}::${item.canonical}`;
       if (seen.has(key)) continue;
       seen.add(key);

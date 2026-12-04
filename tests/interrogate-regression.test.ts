@@ -259,3 +259,32 @@ test("Regression #10 & #11: CLI rejects unknown/malformed flags & non-string JSO
   assert.equal(lines[3].result.isError, true);
   assert.ok(lines[4].result.content[0].text.includes("compliance.custom.forbidden"));
 });
+
+test("Regression #13: EN docs quoting JA phrases stay EN; Markdown code/table dashes do not false-positive in launch/landing while social still blocks", () => {
+  const enWithJaQuotes = [
+    "# Copy audit documentation",
+    "",
+    "This English reference lists example patterns across three markets so writers know what to avoid.",
+    "For Japanese listings, the checker flags `革新的なソリューション` and `業界No.1` when ungrounded.",
+    "",
+    "| Feature | Free | Pro |",
+    "| --- | --- | --- |",
+    "| Rule A | — | Included |",
+    "| Rule B | — | Included |",
+    "| Rule C | — | Included |",
+    "| Rule D | — | Included |",
+  ].join("\n");
+
+  const docReport = auditCopy({ text: enWithJaQuotes, channel: "launch" });
+  assert.equal(docReport.locale, "en");
+  assert.equal(docReport.counts.block, 0, JSON.stringify(docReport.findings));
+  assert.equal(docReport.counts.warn, 0, JSON.stringify(docReport.findings));
+
+  // Social/ad channels must NOT allow evading compliance via backticks
+  const socialEvasion = auditCopy({
+    text: "限时优惠 `全网最低价` `包治百病`",
+    locale: "zh",
+    channel: "social",
+  });
+  assert.ok(socialEvasion.counts.block >= 2);
+});

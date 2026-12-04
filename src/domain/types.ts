@@ -144,3 +144,15 @@ export function foldFullWidthAscii(text: string): string {
     return ch;
   });
 }
+
+/**
+ * Replace characters inside Markdown fenced code blocks and inline code spans
+ * with spaces (preserving newlines and exact 1:1 UTF-16 offsets) so docs quoting
+ * examples or CLI flags do not trigger prose/compliance false positives.
+ */
+export function maskMarkdownNonProse(text: string): string {
+  const preserveNewlines = (m: string) => m.replace(/[^\n]/g, " ");
+  return text
+    .replace(/```[\s\S]*?```/g, preserveNewlines)
+    .replace(/`[^`\n]+`/g, preserveNewlines);
+}

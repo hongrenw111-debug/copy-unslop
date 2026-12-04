@@ -1,0 +1,9 @@
+{
+  "name": "copy-unslop",
+  "displayName": "copy-unslop (EN / ZH / JA Copy & Compliance Linter)",
+  "version": "1.0.0",
+  "description": "Deterministic AI-slop, claim-grounding, and tri-market ad-law linter (EN/ZH/JA) with interactive Before/After HTML redlines and MCP server.",
+  "author": "hongrenw111-debug",
+  "repository": "https://github.com/hongrenw111-debug/copy-unslop",
+  "logo": "assets/logo.svg"
+}

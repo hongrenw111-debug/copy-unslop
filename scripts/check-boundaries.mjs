@@ -79,10 +79,10 @@ for (const file of srcFiles) {
 }
 
 // 2. Enforce zero local-path or secret leakage across public repo files
-const scanDirs = ["src", "skills", "examples", ".claude-plugin", ".codex-plugin", "docs"];
+const scanDirs = ["src", "skills", "examples", ".claude-plugin", ".codex-plugin", ".gemini-plugin", "docs"];
 const scanFiles = [
   ...scanDirs.flatMap((d) => walkFiles(path.join(ROOT, d), [".ts", ".js", ".mjs", ".md", ".json", ".html", ".txt"])),
-  ...["README.md", "README.zh-CN.md", "README.ja.md", ".mcp.json"]
+  ...["README.md", "README.zh-CN.md", "README.ja.md", "mcp_config.json"]
     .map((f) => path.join(ROOT, f))
     .filter((f) => fs.existsSync(f)),
 ];

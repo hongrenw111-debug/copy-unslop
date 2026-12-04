@@ -1,5 +1,6 @@
 import {
   foldFullWidthAscii,
+  maskMarkdownNonProse,
   type Channel,
   type Finding,
   type Locale,
@@ -324,7 +325,8 @@ export function evaluateCompliance(
   const findings: Finding[] = [];
   const text = doc.text;
   if (!text) return findings;
-  const scanText = foldFullWidthAscii(text);
+  const shouldMaskMd = doc.sourceKind === "markdown" && doc.channel !== "social" && doc.channel !== "ad";
+  const scanText = foldFullWidthAscii(shouldMaskMd ? maskMarkdownNonProse(text) : text);
 
   for (const rule of COMPLIANCE_RULES) {
     if (rule.locale !== "any" && rule.locale !== doc.locale) continue;

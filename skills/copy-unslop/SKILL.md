@@ -13,10 +13,10 @@ Do not eyeball copy quality or invent replacement stats. Always run the determin
 
 ### 1. Run baseline audit
 
-If the user gave a file or URL-saved HTML/Markdown, run:
+Prefer the bundled MCP tools (`copy_unslop_audit`, `copy_unslop_diff`, `copy_unslop_render_html`) when the MCP server is mounted. Otherwise invoke the local CLI binary from the repository root (`node dist/src/cli.js`, or `copy-unslop` if installed globally):
 
 ```bash
-npx copy-unslop audit <input-file> --channel <landing|launch|social|ad|ecommerce> --json
+node dist/src/cli.js audit <input-file> --channel <landing|launch|social|ad|ecommerce> --json
 ```
 
 If the user provided a product spec sheet, pricing page, or verified bullet list, save one fact per line into `facts.txt` and pass `--facts facts.txt`.
@@ -42,10 +42,10 @@ Follow these hard rules while rewriting:
 
 ### 4. Prove the rewrite with a Before/After redline
 
-Save the rewritten draft and run:
+Save the rewritten draft and run `copy_unslop_diff` + `copy_unslop_render_html` (or the CLI equivalent):
 
 ```bash
-npx copy-unslop diff <before-file> <after-file> --facts facts.txt --channel <channel> --html redline.html
+node dist/src/cli.js diff <before-file> <after-file> --facts facts.txt --channel <channel> --html redline.html
 ```
 
 Confirm in the CLI output that:

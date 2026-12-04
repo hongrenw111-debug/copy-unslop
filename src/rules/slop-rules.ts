@@ -1,5 +1,6 @@
 import {
   foldFullWidthAscii,
+  maskMarkdownNonProse,
   type Channel,
   type Dimension,
   type Finding,
@@ -177,7 +178,9 @@ export function evaluateSlopAndStructure(doc: NormalizedDocument): Finding[] {
   const findings: Finding[] = [];
   const text = doc.text;
   if (!text) return findings;
-  const scanText = foldFullWidthAscii(text);
+  const shouldMaskMd = doc.sourceKind === "markdown" && doc.channel !== "social" && doc.channel !== "ad";
+  const proseText = shouldMaskMd ? maskMarkdownNonProse(text) : text;
+  const scanText = foldFullWidthAscii(proseText);
 
   for (const rule of SLOP_RULES) {
     if (rule.locale !== "any" && rule.locale !== doc.locale) continue;
@@ -212,8 +215,9 @@ export function evaluateSlopAndStructure(doc: NormalizedDocument): Finding[] {
     }
   }
 
-  // Structural tell 1: Em-dash spam (>= 3 em-dashes in one document)
-  const emDashes = [...text.matchAll(EM_DASH_RE)];
+  // Structural tell 1: Em-dash spam (>= 3 prose em-dashes, excluding Markdown table empty-cell "| — |")
+  const proseForDash = shouldMaskMd ? proseText.replace(/\|\s*(?:——|—)\s*(?=\|)/g, (m) => " ".repeat(m.length)) : proseText;
+  const emDashes = [...proseForDash.matchAll(EM_DASH_RE)];
   if (emDashes.length >= 3) {
     const first = emDashes[0];
     const start = first?.index ?? 0;
