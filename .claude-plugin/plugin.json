@@ -1,0 +1,12 @@
+{
+  "name": "copy-unslop",
+  "version": "1.0.0",
+  "description": "Deterministic AI-slop, fact-grounding, and tri-market ad-law linter (EN/ZH/JA) with interactive Before/After HTML redline diffs.",
+  "author": {
+    "name": "hongrenw111-debug",
+    "url": "https://github.com/hongrenw111-debug"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

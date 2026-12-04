@@ -1,0 +1,8 @@
+{
+  "name": "copy-unslop",
+  "version": "1.0.0",
+  "description": "Deterministic AI-slop, claim-grounding, and tri-market ad-law linter (EN/ZH/JA) with interactive HTML redlines.",
+  "skills": [
+    "skills/copy-unslop"
+  ]
+}

@@ -1,0 +1,5 @@
+CronDiff compares cron job stdout and exit codes across scheduled runs
+Runs as a single Go binary with SQLite storage on Linux and macOS
+Median diff check takes 18ms on a 500KB output log
+Open source under Apache-2.0 with optional hosted alerting at $12 per month
+Tested across 42 cron jobs over 14 days

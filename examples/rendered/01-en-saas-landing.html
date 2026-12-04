@@ -1,0 +1,1049 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EN SaaS Landing Page — TraceBox Log Search · copy-unslop</title>
+<style>
+:root {
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-alt: #ece8df;
+  --ink: #15171c;
+  --muted: #59606c;
+  --border: #d8d2c5;
+  --accent: #145c46;
+  --accent-soft: #e6f2ed;
+  --block: #b42318;
+  --block-soft: #fdecea;
+  --warn: #b54708;
+  --warn-soft: #fef3e6;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Yu Gothic UI", "Microsoft YaHei", sans-serif;
+  --serif: Georgia, "Times New Roman", "Songti SC", "Yu Mincho", serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 56px; }
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 2px solid var(--ink);
+}
+.kicker {
+  font-family: var(--mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  font-weight: 700;
+}
+h1 {
+  margin: 4px 0 0;
+  font-family: var(--serif);
+  font-size: clamp(24px, 3.2vw, 34px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  font-family: var(--mono);
+}
+.pill-pass { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.pill-fail { background: var(--block-soft); border-color: var(--block); color: var(--block); font-weight: 700; }
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+  margin: 20px 0 24px;
+}
+.metric-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+.metric-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.metric-val {
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.metric-val.good { color: var(--accent); }
+.metric-val.mid { color: var(--warn); }
+.metric-val.bad { color: var(--block); }
+.delta-chip { font-size: 13px; padding: 2px 7px; border-radius: 4px; font-weight: 700; }
+.delta-good { background: var(--accent-soft); color: var(--accent); }
+.delta-bad { background: var(--block-soft); color: var(--block); }
+.neutral { background: var(--surface-alt); color: var(--muted); }
+.metric-sub { margin-top: 4px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+.tab-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tab-btn.active {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+.split-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 860px) {
+  .split-grid { grid-template-columns: 1fr; }
+}
+.copy-pane {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.pane-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.pane-title { font-weight: 700; color: var(--ink); }
+.copy-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+.copy-body {
+  padding: 18px 18px 22px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 14.5px;
+  line-height: 1.72;
+}
+.hl {
+  border-radius: 3px;
+  padding: 1px 3px;
+  cursor: pointer;
+  transition: outline 0.12s ease;
+}
+.hl:focus, .hl:hover { outline: 2px solid var(--ink); }
+.hl-block { background: var(--block-soft); color: var(--block); border-bottom: 2px solid var(--block); }
+.hl-warn { background: var(--warn-soft); color: #8c3704; border-bottom: 2px solid var(--warn); }
+.hl-info { background: var(--info-soft); color: var(--info); border-bottom: 1px dashed var(--info); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.filter-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.filter-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.findings-list { display: grid; gap: 10px; }
+.finding-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+.finding-card.sev-block { border-left-color: var(--block); }
+.finding-card.sev-warn { border-left-color: var(--warn); }
+.finding-card.sev-info { border-left-color: var(--info); }
+.finding-card.focused { outline: 2px solid var(--ink); }
+.finding-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.finding-badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.badge-block { background: var(--block-soft); color: var(--block); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-info { background: var(--info-soft); color: var(--info); }
+.badge-dim { background: var(--surface-alt); color: var(--ink); }
+.rule-id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.line-ref { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.finding-match { margin: 8px 0 6px; }
+.finding-match code {
+  display: inline-block;
+  background: var(--surface-alt);
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.finding-reason { margin: 0 0 4px; font-size: 14px; }
+.finding-fix { margin: 0; font-size: 13.5px; color: var(--accent); }
+.finding-meta { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+.meta-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.diff-table td { padding: 4px 10px; vertical-align: top; border-bottom: 1px solid #f0ece3; }
+.diff-ln { width: 42px; text-align: right; color: var(--muted); user-select: none; }
+.diff-sign { width: 22px; text-align: center; font-weight: 700; user-select: none; }
+.diff-text { white-space: pre-wrap; word-break: break-word; font-family: var(--sans); font-size: 14px; }
+.diff-remove { background: #fdf0ef; }
+.diff-remove .diff-sign { color: var(--block); }
+.diff-add { background: #ebf6f0; }
+.diff-add .diff-sign { color: var(--accent); }
+.facts-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px 20px;
+}
+.facts-box ul { margin: 8px 0 0; padding-left: 20px; }
+.facts-box li { margin-bottom: 6px; font-size: 14px; }
+.empty-state {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 8px;
+  padding: 16px 18px;
+  font-weight: 600;
+}
+.inspector-toast {
+  margin-top: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+}
+.muted { color: var(--muted); }
+footer {
+  margin-top: 34px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div>
+      <div class="kicker">copy-unslop · before / after redline comparison</div>
+      <h1>EN SaaS Landing Page — TraceBox Log Search</h1>
+    </div>
+    <div class="meta-strip">
+      <span class="pill pill-pass">AFTER: SHIPPABLE</span>
+      <span class="pill">locale: en</span>
+      <span class="pill">channel: landing</span>
+      <span class="pill">resolved: 34</span>
+    </div>
+  </header>
+
+  <section class="metrics-grid" aria-label="Before and After Delta">
+    <div class="metric-card">
+      <div class="metric-label">Overall Score</div>
+      <div class="metric-val good">0 → 100 <span class="delta-chip delta-good">+100</span></div>
+      <div class="metric-sub">Grade F → A</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">AI Slop Index</div>
+      <div class="metric-val good">100 → 0 <span class="delta-chip delta-good">-100</span></div>
+      <div class="metric-sub">Lower is cleaner</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Trust & Grounding</div>
+      <div class="metric-val good">0 → 100 <span class="delta-chip delta-good">+100</span></div>
+      <div class="metric-sub">Facts whitelist: 5 items</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Blocking Violations</div>
+      <div class="metric-val good">9 → 0 <span class="delta-chip delta-good">-9</span></div>
+      <div class="metric-sub">Warns: 24 → 0</div>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="split">Side-by-Side Redline</button>
+    <button class="tab-btn" data-tab="diff">Line Diff</button>
+    <button class="tab-btn" data-tab="findings">Findings Ledger (34)</button>
+    <button class="tab-btn" data-tab="facts">Facts Whitelist (5)</button>
+  </nav>
+
+  <section class="tab-panel active" id="panel-split">
+    <div class="split-grid">
+      <div class="copy-pane">
+        <div class="pane-head">
+          <span class="pane-title">BEFORE · Score 0 (9 block, 24 warn)</span>
+          <button class="copy-btn" data-copy="before">Copy Before</button>
+        </div>
+        <div class="copy-body"># <mark class="hl hl-warn" tabindex="0" data-finding="before-9" title="structure.emoji_overload (WARN) · Decorative emoji density makes commercial copy look auto-generated.">🚀</mark> <mark class="hl hl-warn" tabindex="0" data-finding="before-10" title="slop.en.unlock_empower (WARN) · Generic SaaS filler phrase that could describe any product on the internet.">Unlock the Power</mark> of <mark class="hl hl-warn" tabindex="0" data-finding="before-11" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">Seamless</mark> <mark class="hl hl-warn" tabindex="0" data-finding="before-12" title="slop.en.unlock_empower (WARN) · Generic SaaS filler phrase that could describe any product on the internet.">AI-Powered Log Analytics</mark><mark class="hl hl-warn" tabindex="0" data-finding="before-13" title="structure.exclamation_overload (WARN) · Shouty punctuation (6 exclamation marks) undermines credibility.">!!</mark>
+
+In today&#39;s fast-paced digital landscape, managing logs <mark class="hl hl-warn" tabindex="0" data-finding="before-14" title="slop.en.not_just_but (WARN) · Classic LLM rhetorical contrast (&#39;not just X, but Y&#39;) adds cadence without facts.">isn&#39;t just tedious — it&#39;s</mark> a bottleneck that slows every team down — and legacy tools are broken — costing you hours every week!!
+
+Meet TraceBox, the <mark class="hl hl-warn" tabindex="0" data-finding="before-16" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">revolutionary</mark>, <mark class="hl hl-warn" tabindex="0" data-finding="before-17" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">world-class</mark>, <mark class="hl hl-warn" tabindex="0" data-finding="before-18" title="slop.en.unlock_empower (WARN) · Generic SaaS filler phrase that could describe any product on the internet.">all-in-one solution</mark> that <mark class="hl hl-warn" tabindex="0" data-finding="before-19" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">supercharges</mark> your debugging workflow and delivers <mark class="hl hl-block" tabindex="0" data-finding="before-0" title="claim.ungrounded_number (BLOCK) · Numeric claim &quot;10x&quot; (mult:10) is not supported by the approved facts whitelist.">10x</mark> faster queries with <mark class="hl hl-block" tabindex="0" data-finding="before-2" title="compliance.en.ftc_guarantee (BLOCK) · Unqualified outcome guarantee violates FTC substantiation rules and ad network policies.">100% guaranteed results</mark>. <mark class="hl hl-block" tabindex="0" data-finding="before-3" title="claim.ungrounded_authority (BLOCK) · Authority claim &quot;Trusted by 50,000+ teams&quot; (social-proof scale claim) is absent from approved --facts.">Trusted by 50,000+ teams</mark> and <mark class="hl hl-block" tabindex="0" data-finding="before-5" title="claim.ungrounded_authority (BLOCK) · Authority claim &quot;SOC 2 Type II certified&quot; (SOC 2 certification) is absent from approved --facts.">SOC 2 Type II certified</mark>, TraceBox is the <mark class="hl hl-warn" tabindex="0" data-finding="before-20" title="compliance.en.unverified_superlative (WARN) · Unsubstantiated superiority claim reads like hype and may require third-party proof.">#1 rated</mark> observability platform <mark class="hl hl-block" tabindex="0" data-finding="before-6" title="claim.ungrounded_authority (BLOCK) · Authority claim &quot;featured in TechCrunch&quot; (TechCrunch press endorsement) is absent from approved --facts.">featured in TechCrunch</mark>.
+
+- **<mark class="hl hl-warn" tabindex="0" data-finding="before-21" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">Seamless</mark> Integration:** <mark class="hl hl-warn" tabindex="0" data-finding="before-22" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">Effortlessly</mark> <mark class="hl hl-warn" tabindex="0" data-finding="before-23" title="slop.en.unlock_empower (WARN) · Generic SaaS filler phrase that could describe any product on the internet.">streamline your workflow</mark> with <mark class="hl hl-warn" tabindex="0" data-finding="before-24" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">cutting-edge</mark> automation.
+- **<mark class="hl hl-warn" tabindex="0" data-finding="before-25" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">Game-Changing</mark> Speed:** <mark class="hl hl-warn" tabindex="0" data-finding="before-26" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">Unleash</mark> <mark class="hl hl-warn" tabindex="0" data-finding="before-27" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">transformative</mark> <mark class="hl hl-block" tabindex="0" data-finding="before-7" title="claim.ungrounded_number (BLOCK) · Numeric claim &quot;99.99%&quot; (pct:99.99) is not supported by the approved facts whitelist.">99.99%</mark> accuracy at <mark class="hl hl-block" tabindex="0" data-finding="before-8" title="claim.ungrounded_number (BLOCK) · Numeric claim &quot;$9&quot; (usd:9) is not supported by the approved facts whitelist.">$9</mark>/month — <mark class="hl hl-warn" tabindex="0" data-finding="before-28" title="compliance.en.fake_urgency (WARN) · Manufactured scarcity or countdown pressure is flagged as a dark pattern.">only 5 spots left</mark>!!
+- **<mark class="hl hl-warn" tabindex="0" data-finding="before-29" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">Holistic</mark> Insights:** <mark class="hl hl-warn" tabindex="0" data-finding="before-30" title="slop.en.era_opener (WARN) · Template AI intro hook signals generated copy within the first line.">Say goodbye to messy grep commands and hello to</mark> <mark class="hl hl-warn" tabindex="0" data-finding="before-31" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">frictionless</mark> <mark class="hl hl-warn" tabindex="0" data-finding="before-32" title="slop.en.ai_vocab (WARN) · Uses generic AI-generated buzzword instead of a concrete product capability.">synergy</mark> 🔥✨🚀💡🎯📈⚡🎉</div>
+      </div>
+      <div class="copy-pane">
+        <div class="pane-head">
+          <span class="pane-title">AFTER · Score 100 (0 block, 0 warn)</span>
+          <button class="copy-btn" data-copy="after">Copy Clean Copy</button>
+        </div>
+        <div class="copy-body"># Search 2GB of local JSON and syslog files in 40ms to 120ms
+
+TraceBox compiles to a single binary for Linux, macOS, and Windows. It indexes raw JSON and syslog archives locally with SQLite FTS5, so you can filter production incidents without shipping gigabytes to a hosted cluster.
+
+## What you get
+
+TraceBox runs queries directly against local archives on your laptop or jump host. On a 2GB log archive, typical full-text searches return in 40ms to 120ms.
+
+You install one binary and point it at a log directory. No external search cluster, JVM tuning, or agent daemon is required.
+
+## Pricing
+
+Starter costs $19 per month and covers up to 50GB of monthly ingest. Every paid plan includes a 30-day refund window.</div>
+      </div>
+    </div>
+    <div class="inspector-toast" id="inspector-toast">Click any highlighted phrase in BEFORE or AFTER to inspect its rule ID, legal basis, and fix guidance.</div>
+  </section>
+
+  <section class="tab-panel" id="panel-diff">
+    <table class="diff-table">
+      <tbody><tr class="diff-remove"><td class="diff-ln">1</td><td class="diff-ln"></td><td class="diff-sign">-</td><td class="diff-text"># 🚀 Unlock the Power of Seamless AI-Powered Log Analytics!!</td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">1</td><td class="diff-sign">+</td><td class="diff-text"># Search 2GB of local JSON and syslog files in 40ms to 120ms</td></tr>
+<tr class=""><td class="diff-ln">2</td><td class="diff-ln">2</td><td class="diff-sign"> </td><td class="diff-text"> </td></tr>
+<tr class="diff-remove"><td class="diff-ln">3</td><td class="diff-ln"></td><td class="diff-sign">-</td><td class="diff-text">In today&#39;s fast-paced digital landscape, managing logs isn&#39;t just tedious — it&#39;s a bottleneck that slows every team down — and legacy tools are broken — costing you hours every week!!</td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">3</td><td class="diff-sign">+</td><td class="diff-text">TraceBox compiles to a single binary for Linux, macOS, and Windows. It indexes raw JSON and syslog archives locally with SQLite FTS5, so you can filter production incidents without shipping gigabytes to a hosted cluster.</td></tr>
+<tr class=""><td class="diff-ln">4</td><td class="diff-ln">4</td><td class="diff-sign"> </td><td class="diff-text"> </td></tr>
+<tr class="diff-remove"><td class="diff-ln">5</td><td class="diff-ln"></td><td class="diff-sign">-</td><td class="diff-text">Meet TraceBox, the revolutionary, world-class, all-in-one solution that supercharges your debugging workflow and delivers 10x faster queries with 100% guaranteed results. Trusted by 50,000+ teams and SOC 2 Type II certified, TraceBox is the #1 rated observability platform featured in TechCrunch.</td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">5</td><td class="diff-sign">+</td><td class="diff-text">## What you get</td></tr>
+<tr class=""><td class="diff-ln">6</td><td class="diff-ln">6</td><td class="diff-sign"> </td><td class="diff-text"> </td></tr>
+<tr class="diff-remove"><td class="diff-ln">7</td><td class="diff-ln"></td><td class="diff-sign">-</td><td class="diff-text">- **Seamless Integration:** Effortlessly streamline your workflow with cutting-edge automation.</td></tr>
+<tr class="diff-remove"><td class="diff-ln">8</td><td class="diff-ln"></td><td class="diff-sign">-</td><td class="diff-text">- **Game-Changing Speed:** Unleash transformative 99.99% accuracy at $9/month — only 5 spots left!!</td></tr>
+<tr class="diff-remove"><td class="diff-ln">9</td><td class="diff-ln"></td><td class="diff-sign">-</td><td class="diff-text">- **Holistic Insights:** Say goodbye to messy grep commands and hello to frictionless synergy 🔥✨🚀💡🎯📈⚡🎉</td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">7</td><td class="diff-sign">+</td><td class="diff-text">TraceBox runs queries directly against local archives on your laptop or jump host. On a 2GB log archive, typical full-text searches return in 40ms to 120ms.</td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">8</td><td class="diff-sign">+</td><td class="diff-text"> </td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">9</td><td class="diff-sign">+</td><td class="diff-text">You install one binary and point it at a log directory. No external search cluster, JVM tuning, or agent daemon is required.</td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">10</td><td class="diff-sign">+</td><td class="diff-text"> </td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">11</td><td class="diff-sign">+</td><td class="diff-text">## Pricing</td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">12</td><td class="diff-sign">+</td><td class="diff-text"> </td></tr>
+<tr class="diff-add"><td class="diff-ln"></td><td class="diff-ln">13</td><td class="diff-sign">+</td><td class="diff-text">Starter costs $19 per month and covers up to 50GB of monthly ingest. Every paid plan includes a 30-day refund window.</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="tab-panel" id="panel-findings">
+    <div class="filters">
+      <button class="filter-btn active" data-filter="all">All (34)</button>
+      <button class="filter-btn" data-filter="block">Block</button>
+      <button class="filter-btn" data-filter="warn">Warn</button>
+      <button class="filter-btn" data-filter="slop">Slop</button>
+      <button class="filter-btn" data-filter="claim">Claim</button>
+      <button class="filter-btn" data-filter="compliance">Compliance</button>
+      <button class="filter-btn" data-filter="structure">Structure</button>
+    </div>
+    <div class="findings-list"><article class="finding-card sev-block" id="card-before-0" data-severity="block" data-dimension="claim">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">claim</span>
+      <code class="rule-id">claim.ungrounded_number</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>10x</code></div>
+  <p class="finding-reason">Numeric claim &quot;10x&quot; (mult:10) is not supported by the approved facts whitelist.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a number verified in --facts, or remove the fabricated figure.</p>
+  <div class="finding-meta"><span class="meta-tag">Fact whitelist grounding</span></div>
+</article>
+<article class="finding-card sev-block" id="card-before-1" data-severity="block" data-dimension="claim">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">claim</span>
+      <code class="rule-id">claim.ungrounded_number</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>100%</code></div>
+  <p class="finding-reason">Numeric claim &quot;100%&quot; (pct:100) is not supported by the approved facts whitelist.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a number verified in --facts, or remove the fabricated figure.</p>
+  <div class="finding-meta"><span class="meta-tag">Fact whitelist grounding</span></div>
+</article>
+<article class="finding-card sev-block" id="card-before-2" data-severity="block" data-dimension="compliance">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">compliance</span>
+      <code class="rule-id">compliance.en.ftc_guarantee</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>100% guaranteed results</code></div>
+  <p class="finding-reason">Unqualified outcome guarantee violates FTC substantiation rules and ad network policies.</p>
+  <p class="finding-fix"><strong>Fix</strong> State measured benchmark conditions, sample size, or explicit refund terms instead.</p>
+  <div class="finding-meta"><span class="meta-tag">FTC Act Sec. 5 &amp; 16 CFR Part 255</span></div>
+</article>
+<article class="finding-card sev-block" id="card-before-3" data-severity="block" data-dimension="claim">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">claim</span>
+      <code class="rule-id">claim.ungrounded_authority</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>Trusted by 50,000+ teams</code></div>
+  <p class="finding-reason">Authority claim &quot;Trusted by 50,000+ teams&quot; (social-proof scale claim) is absent from approved --facts.</p>
+  <p class="finding-fix"><strong>Fix</strong> Remove unverified authority endorsement or add official proof to --facts.</p>
+  <div class="finding-meta"><span class="meta-tag">Fact whitelist grounding</span></div>
+</article>
+<article class="finding-card sev-block" id="card-before-4" data-severity="block" data-dimension="claim">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">claim</span>
+      <code class="rule-id">claim.ungrounded_number</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>50,000+ teams</code></div>
+  <p class="finding-reason">Numeric claim &quot;50,000+ teams&quot; (scale:50000) is not supported by the approved facts whitelist.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a number verified in --facts, or remove the fabricated figure.</p>
+  <div class="finding-meta"><span class="meta-tag">Fact whitelist grounding</span></div>
+</article>
+<article class="finding-card sev-block" id="card-before-5" data-severity="block" data-dimension="claim">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">claim</span>
+      <code class="rule-id">claim.ungrounded_authority</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>SOC 2 Type II certified</code></div>
+  <p class="finding-reason">Authority claim &quot;SOC 2 Type II certified&quot; (SOC 2 certification) is absent from approved --facts.</p>
+  <p class="finding-fix"><strong>Fix</strong> Remove unverified authority endorsement or add official proof to --facts.</p>
+  <div class="finding-meta"><span class="meta-tag">Fact whitelist grounding</span></div>
+</article>
+<article class="finding-card sev-block" id="card-before-6" data-severity="block" data-dimension="claim">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">claim</span>
+      <code class="rule-id">claim.ungrounded_authority</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>featured in TechCrunch</code></div>
+  <p class="finding-reason">Authority claim &quot;featured in TechCrunch&quot; (TechCrunch press endorsement) is absent from approved --facts.</p>
+  <p class="finding-fix"><strong>Fix</strong> Remove unverified authority endorsement or add official proof to --facts.</p>
+  <div class="finding-meta"><span class="meta-tag">Fact whitelist grounding</span></div>
+</article>
+<article class="finding-card sev-block" id="card-before-7" data-severity="block" data-dimension="claim">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">claim</span>
+      <code class="rule-id">claim.ungrounded_number</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L8</span>
+  </div>
+  <div class="finding-match"><code>99.99%</code></div>
+  <p class="finding-reason">Numeric claim &quot;99.99%&quot; (pct:99.99) is not supported by the approved facts whitelist.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a number verified in --facts, or remove the fabricated figure.</p>
+  <div class="finding-meta"><span class="meta-tag">Fact whitelist grounding</span></div>
+</article>
+<article class="finding-card sev-block" id="card-before-8" data-severity="block" data-dimension="claim">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-block">BLOCK</span>
+      <span class="badge badge-dim">claim</span>
+      <code class="rule-id">claim.ungrounded_number</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L8</span>
+  </div>
+  <div class="finding-match"><code>$9</code></div>
+  <p class="finding-reason">Numeric claim &quot;$9&quot; (usd:9) is not supported by the approved facts whitelist.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a number verified in --facts, or remove the fabricated figure.</p>
+  <div class="finding-meta"><span class="meta-tag">Fact whitelist grounding</span></div>
+</article>
+<article class="finding-card sev-warn" id="card-before-9" data-severity="warn" data-dimension="structure">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">structure</span>
+      <code class="rule-id">structure.emoji_overload</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L1</span>
+  </div>
+  <div class="finding-match"><code>9 emojis (1.1/100 chars)</code></div>
+  <p class="finding-reason">Decorative emoji density makes commercial copy look auto-generated.</p>
+  <p class="finding-fix"><strong>Fix</strong> Remove decorative emojis; keep at most 0 to 2 purposeful markers.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-10" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.unlock_empower</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L1</span>
+  </div>
+  <div class="finding-match"><code>Unlock the Power</code></div>
+  <p class="finding-reason">Generic SaaS filler phrase that could describe any product on the internet.</p>
+  <p class="finding-fix"><strong>Fix</strong> Name the exact input, mechanism, and output your product delivers.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-11" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L1</span>
+  </div>
+  <div class="finding-match"><code>Seamless</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-12" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.unlock_empower</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L1</span>
+  </div>
+  <div class="finding-match"><code>AI-Powered Log Analytics</code></div>
+  <p class="finding-reason">Generic SaaS filler phrase that could describe any product on the internet.</p>
+  <p class="finding-fix"><strong>Fix</strong> Name the exact input, mechanism, and output your product delivers.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-13" data-severity="warn" data-dimension="structure">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">structure</span>
+      <code class="rule-id">structure.exclamation_overload</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L1</span>
+  </div>
+  <div class="finding-match"><code>!!</code></div>
+  <p class="finding-reason">Shouty punctuation (6 exclamation marks) undermines credibility.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace exclamation marks with periods and concrete proof.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-14" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.not_just_but</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L3</span>
+  </div>
+  <div class="finding-match"><code>isn&#39;t just tedious — it&#39;s</code></div>
+  <p class="finding-reason">Classic LLM rhetorical contrast (&#39;not just X, but Y&#39;) adds cadence without facts.</p>
+  <p class="finding-fix"><strong>Fix</strong> State the single direct claim in one plain sentence.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-15" data-severity="warn" data-dimension="structure">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">structure</span>
+      <code class="rule-id">structure.em_dash_overload</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L3</span>
+  </div>
+  <div class="finding-match"><code>4x &quot;—&quot;</code></div>
+  <p class="finding-reason">Overuses long dashes (4 occurrences), a strong AI-prose tell.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace long dashes with short sentences separated by periods or commas.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-16" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>revolutionary</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-17" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>world-class</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-18" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.unlock_empower</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>all-in-one solution</code></div>
+  <p class="finding-reason">Generic SaaS filler phrase that could describe any product on the internet.</p>
+  <p class="finding-fix"><strong>Fix</strong> Name the exact input, mechanism, and output your product delivers.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-19" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>supercharges</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-20" data-severity="warn" data-dimension="compliance">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">compliance</span>
+      <code class="rule-id">compliance.en.unverified_superlative</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L5</span>
+  </div>
+  <div class="finding-match"><code>#1 rated</code></div>
+  <p class="finding-reason">Unsubstantiated superiority claim reads like hype and may require third-party proof.</p>
+  <p class="finding-fix"><strong>Fix</strong> Cite the specific benchmark and date, or describe the exact concrete differentiator.</p>
+  <div class="finding-meta"><span class="meta-tag">FTC Advertising Substantiation Policy</span></div>
+</article>
+<article class="finding-card sev-warn" id="card-before-21" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L7</span>
+  </div>
+  <div class="finding-match"><code>Seamless</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-22" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L7</span>
+  </div>
+  <div class="finding-match"><code>Effortlessly</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-23" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.unlock_empower</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L7</span>
+  </div>
+  <div class="finding-match"><code>streamline your workflow</code></div>
+  <p class="finding-reason">Generic SaaS filler phrase that could describe any product on the internet.</p>
+  <p class="finding-fix"><strong>Fix</strong> Name the exact input, mechanism, and output your product delivers.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-24" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L7</span>
+  </div>
+  <div class="finding-match"><code>cutting-edge</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-25" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L8</span>
+  </div>
+  <div class="finding-match"><code>Game-Changing</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-26" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L8</span>
+  </div>
+  <div class="finding-match"><code>Unleash</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-27" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L8</span>
+  </div>
+  <div class="finding-match"><code>transformative</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-28" data-severity="warn" data-dimension="compliance">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">compliance</span>
+      <code class="rule-id">compliance.en.fake_urgency</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L8</span>
+  </div>
+  <div class="finding-match"><code>only 5 spots left</code></div>
+  <p class="finding-reason">Manufactured scarcity or countdown pressure is flagged as a dark pattern.</p>
+  <p class="finding-fix"><strong>Fix</strong> Give an actual calendar end date or plain pricing without fake urgency.</p>
+  <div class="finding-meta"><span class="meta-tag">FTC Dark Patterns Enforcement &amp; Platform Ad Policies</span></div>
+</article>
+<article class="finding-card sev-warn" id="card-before-29" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L9</span>
+  </div>
+  <div class="finding-match"><code>Holistic</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-30" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.era_opener</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L9</span>
+  </div>
+  <div class="finding-match"><code>Say goodbye to messy grep commands and hello to</code></div>
+  <p class="finding-reason">Template AI intro hook signals generated copy within the first line.</p>
+  <p class="finding-fix"><strong>Fix</strong> Open with the specific user problem or measured before/after result.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-31" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L9</span>
+  </div>
+  <div class="finding-match"><code>frictionless</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-warn" id="card-before-32" data-severity="warn" data-dimension="slop">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-warn">WARN</span>
+      <span class="badge badge-dim">slop</span>
+      <code class="rule-id">slop.en.ai_vocab</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L9</span>
+  </div>
+  <div class="finding-match"><code>synergy</code></div>
+  <p class="finding-reason">Uses generic AI-generated buzzword instead of a concrete product capability.</p>
+  <p class="finding-fix"><strong>Fix</strong> Replace with a literal verb or measurable outcome.</p>
+  
+</article>
+<article class="finding-card sev-info" id="card-before-33" data-severity="info" data-dimension="structure">
+  <div class="finding-head">
+    <div class="finding-badges">
+      <span class="badge badge-info">INFO</span>
+      <span class="badge badge-dim">structure</span>
+      <code class="rule-id">structure.bold_colon_listicle</code>
+      <span class="meta-tag side-tag">Before</span>
+    </div>
+    <span class="line-ref">L7</span>
+  </div>
+  <div class="finding-match"><code>3x bold-colon bullets</code></div>
+  <p class="finding-reason">Repeats the &quot;**Label:** description&quot; LLM bullet pattern 3 times.</p>
+  <p class="finding-fix"><strong>Fix</strong> Vary sentence leads or turn repeated feature labels into plain prose or a spec table.</p>
+  
+</article></div>
+  </section>
+
+  <section class="tab-panel" id="panel-facts">
+    <div class="facts-box">
+      <strong>Approved Facts Whitelist</strong>
+      <ul><li>TraceBox indexes local JSON and syslog files using SQLite FTS5</li><li>Typical query latency is 40ms to 120ms on a 2GB log archive</li><li>Starter plan costs $19 per month for up to 50GB monthly ingest</li><li>Self-hosted single binary runs on Linux, macOS, and Windows</li><li>30-day refund window on paid plans</li></ul>
+    </div>
+  </section>
+
+  <footer>
+    <span>Generated by copy-unslop v1.0.0 (0-LLM deterministic redline)</span>
+    <span>Resolved 34 · Remaining 0 · Introduced 0</span>
+  </footer>
+</div>
+<script>window.__COPY_UNSLOP_TEXT__ = {"before":"# 🚀 Unlock the Power of Seamless AI-Powered Log Analytics!!\n\nIn today's fast-paced digital landscape, managing logs isn't just tedious — it's a bottleneck that slows every team down — and legacy tools are broken — costing you hours every week!!\n\nMeet TraceBox, the revolutionary, world-class, all-in-one solution that supercharges your debugging workflow and delivers 10x faster queries with 100% guaranteed results. Trusted by 50,000+ teams and SOC 2 Type II certified, TraceBox is the #1 rated observability platform featured in TechCrunch.\n\n- **Seamless Integration:** Effortlessly streamline your workflow with cutting-edge automation.\n- **Game-Changing Speed:** Unleash transformative 99.99% accuracy at $9/month — only 5 spots left!!\n- **Holistic Insights:** Say goodbye to messy grep commands and hello to frictionless synergy 🔥✨🚀💡🎯📈⚡🎉","after":"# Search 2GB of local JSON and syslog files in 40ms to 120ms\n\nTraceBox compiles to a single binary for Linux, macOS, and Windows. It indexes raw JSON and syslog archives locally with SQLite FTS5, so you can filter production incidents without shipping gigabytes to a hosted cluster.\n\n## What you get\n\nTraceBox runs queries directly against local archives on your laptop or jump host. On a 2GB log archive, typical full-text searches return in 40ms to 120ms.\n\nYou install one binary and point it at a log directory. No external search cluster, JVM tuning, or agent daemon is required.\n\n## Pricing\n\nStarter costs $19 per month and covers up to 50GB of monthly ingest. Every paid plan includes a 30-day refund window."};</script>
+<script>
+(function() {
+  const tabs = document.querySelectorAll('.tab-btn');
+  const panels = document.querySelectorAll('.tab-panel');
+  tabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-tab');
+      tabs.forEach((b) => b.classList.toggle('active', b === btn));
+      panels.forEach((p) => p.classList.toggle('active', p.id === 'panel-' + target));
+    });
+  });
+
+  const filters = document.querySelectorAll('.filter-btn');
+  const cards = document.querySelectorAll('.finding-card');
+  filters.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const filter = btn.getAttribute('data-filter');
+      filters.forEach((b) => b.classList.toggle('active', b === btn));
+      cards.forEach((card) => {
+        const sev = card.getAttribute('data-severity');
+        const dim = card.getAttribute('data-dimension');
+        const visible = filter === 'all' || filter === sev || filter === dim;
+        card.style.display = visible ? '' : 'none';
+      });
+    });
+  });
+
+  const toast = document.getElementById('inspector-toast');
+  const marks = document.querySelectorAll('mark[data-finding]');
+  marks.forEach((mark) => {
+    const inspect = () => {
+      const id = mark.getAttribute('data-finding');
+      const card = document.getElementById('card-' + id);
+      if (!card) return;
+      if (toast) {
+        const rule = card.querySelector('.rule-id')?.textContent || '';
+        const reason = card.querySelector('.finding-reason')?.textContent || '';
+        const fix = card.querySelector('.finding-fix')?.textContent || '';
+        const basis = card.querySelector('.finding-meta .meta-tag')?.textContent || '';
+        toast.textContent = '';
+        const b = document.createElement('strong');
+        b.textContent = rule + ' ';
+        const p1 = document.createElement('span');
+        p1.textContent = reason + ' ';
+        toast.appendChild(b);
+        toast.appendChild(p1);
+        if (basis) {
+          const bTag = document.createElement('span');
+          bTag.className = 'meta-tag';
+          bTag.style.marginLeft = '4px';
+          bTag.textContent = basis;
+          toast.appendChild(bTag);
+        }
+        const p2 = document.createElement('div');
+        p2.style.color = '#145c46';
+        p2.style.marginTop = '4px';
+        p2.textContent = fix;
+        toast.appendChild(p2);
+      }
+      cards.forEach((c) => c.classList.remove('focused'));
+      card.classList.add('focused');
+    };
+    mark.addEventListener('click', inspect);
+    mark.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inspect(); }
+    });
+  });
+
+  document.querySelectorAll('.copy-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const key = btn.getAttribute('data-copy');
+      const payload = window.__COPY_UNSLOP_TEXT__ && window.__COPY_UNSLOP_TEXT__[key];
+      if (typeof payload !== 'string') return;
+      try {
+        await navigator.clipboard.writeText(payload);
+        const old = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = old; }, 1400);
+      } catch {
+        btn.textContent = 'Select manually';
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

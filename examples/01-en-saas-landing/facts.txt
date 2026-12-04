@@ -1,0 +1,5 @@
+TraceBox indexes local JSON and syslog files using SQLite FTS5
+Typical query latency is 40ms to 120ms on a 2GB log archive
+Starter plan costs $19 per month for up to 50GB monthly ingest
+Self-hosted single binary runs on Linux, macOS, and Windows
+30-day refund window on paid plans
