@@ -7,12 +7,10 @@ const corpusPath = path.resolve("bench/corpus.json");
 const cases = JSON.parse(fs.readFileSync(corpusPath, "utf8"));
 const jsonMode = process.argv.includes("--json");
 
-// Warmup JIT
 for (const c of cases) {
   auditCopy({ text: c.text, locale: "auto", channel: c.channel, facts: c.facts });
 }
 
-const latencies = [];
 const perLocale = {
   en: { tp: 0, fp: 0, tn: 0, fn: 0, localeHits: 0, total: 0 },
   zh: { tp: 0, fp: 0, tn: 0, fn: 0, localeHits: 0, total: 0 },
@@ -21,7 +19,6 @@ const perLocale = {
 const failures = [];
 
 for (const c of cases) {
-  const t0 = performance.now();
   const report = auditCopy({
     text: c.text,
     locale: "auto",
@@ -29,8 +26,6 @@ for (const c of cases) {
     facts: c.facts,
     label: c.id,
   });
-  const dt = performance.now() - t0;
-  latencies.push(dt);
 
   const bucket = perLocale[c.locale];
   bucket.total += 1;
@@ -62,7 +57,6 @@ for (const c of cases) {
   }
 }
 
-// 10-round latency stability sweep
 const sweepMs = [];
 for (let r = 0; r < 10; r += 1) {
   for (const c of cases) {

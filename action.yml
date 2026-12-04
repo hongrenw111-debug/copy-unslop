@@ -94,22 +94,22 @@ runs:
           const cli = path.join(process.env.ACTION_PATH, "dist/src/cli.js");
           const args = [cli, "audit", process.env.INPUT_FILE, "--locale", process.env.INPUT_LOCALE, "--channel", process.env.INPUT_CHANNEL, "--fail-on", process.env.INPUT_FAIL_ON, "--json"];
           if (process.env.INPUT_FACTS) args.push("--facts", process.env.INPUT_FACTS);
-          if (process.env.INPUT_FORBIDDEN) args.push("--forbidden", process.env.INPUT_FORBIDDEN);
+          if (process.env.INPUT_FORBIDDEN) args.push(`--forbidden=${process.env.INPUT_FORBIDDEN}`);
           if (process.env.INPUT_SARIF_FILE) args.push("--sarif", process.env.INPUT_SARIF_FILE);
           if (process.env.INPUT_HTML_FILE) args.push("--html", process.env.INPUT_HTML_FILE);
           const res = spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
           if (res.stderr) process.stderr.write(res.stderr);
           const out = process.env.GITHUB_OUTPUT;
-          const sarifCreated = Boolean(process.env.INPUT_SARIF_FILE && fs.existsSync(process.env.INPUT_SARIF_FILE));
           if (res.error) {
-            if (out) fs.appendFileSync(out, `sarif_generated=${sarifCreated}\n`);
+            if (out) fs.appendFileSync(out, "sarif_generated=false\n");
             console.error(`[copy-unslop] process error: ${res.error.message}`);
             process.exit(2);
           }
           if (res.status === 2 || !res.stdout.trim()) {
-            if (out) fs.appendFileSync(out, `sarif_generated=${sarifCreated}\n`);
+            if (out) fs.appendFileSync(out, "sarif_generated=false\n");
             process.exit(res.status ?? 2);
           }
+          const sarifCreated = Boolean(process.env.INPUT_SARIF_FILE && fs.existsSync(process.env.INPUT_SARIF_FILE));
           const report = JSON.parse(res.stdout);
           if (out) {
             fs.appendFileSync(out, `shippable=${report.scores.shippable}\noverall_score=${report.scores.overall}\nblock_count=${report.counts.block}\nwarn_count=${report.counts.warn}\nsarif_generated=${sarifCreated}\n`);

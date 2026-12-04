@@ -448,7 +448,8 @@ test("Regression #21: action.yml handles >1MiB JSON output cleanly and gates SAR
     assert.ok(outText.includes("shippable=false"));
     assert.ok(outText.includes("sarif_generated=false"));
 
-    const missingSarif = path.join(tmp, "never-created.sarif");
+    const staleSarif = path.join(tmp, "stale.sarif");
+    fs.writeFileSync(staleSarif, "{\"stale\":true}", "utf8");
     const ghOut2 = path.join(tmp, "gh_output2.txt");
     const errRun = spawnSync(process.execPath, ["-e", m[1]], {
       env: {
@@ -460,14 +461,34 @@ test("Regression #21: action.yml handles >1MiB JSON output cleanly and gates SAR
         INPUT_CHANNEL: "landing",
         INPUT_FAIL_ON: "block",
         INPUT_FACTS: "",
-        INPUT_FORBIDDEN: "",
-        INPUT_SARIF_FILE: missingSarif,
+        INPUT_FORBIDDEN: "--guaranteed",
+        INPUT_SARIF_FILE: staleSarif,
         INPUT_HTML_FILE: "",
       },
       encoding: "utf8",
     });
     assert.equal(errRun.status, 2);
     assert.ok(fs.readFileSync(ghOut2, "utf8").includes("sarif_generated=false"));
+
+    const dashForbFile = path.join(tmp, "dash.md");
+    fs.writeFileSync(dashForbFile, "Contains --guaranteed phrase.", "utf8");
+    const dashRun = spawnSync(process.execPath, ["-e", m[1]], {
+      env: {
+        ...process.env,
+        ACTION_PATH: process.cwd(),
+        GITHUB_OUTPUT: path.join(tmp, "gh_output3.txt"),
+        INPUT_FILE: dashForbFile,
+        INPUT_LOCALE: "en",
+        INPUT_CHANNEL: "landing",
+        INPUT_FAIL_ON: "block",
+        INPUT_FACTS: "",
+        INPUT_FORBIDDEN: "--guaranteed",
+        INPUT_SARIF_FILE: "",
+        INPUT_HTML_FILE: "",
+      },
+      encoding: "utf8",
+    });
+    assert.equal(dashRun.status, 1, dashRun.stderr);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

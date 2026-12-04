@@ -1029,7 +1029,10 @@ footer {
     const payload = state.mode === "diff" ? state.lastDiff : state.lastReport;
     const text = JSON.stringify(payload, null, 2);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { setStatus("Copied JSON report to clipboard."); });
+      navigator.clipboard.writeText(text).then(
+        function () { setStatus("Copied JSON report to clipboard."); },
+        function () { setStatus("Clipboard write blocked in this browser context."); }
+      );
     } else {
       setStatus("Clipboard API unavailable in this context.");
     }
@@ -1062,7 +1065,10 @@ footer {
     if (safeForbidden) parts.push("--forbidden='" + safeForbidden.replace(/'/g, "'\\\\''") + "'");
     const cmd = parts.join(" ");
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(cmd).then(function () { setStatus("Copied CLI command: " + cmd); });
+      navigator.clipboard.writeText(cmd).then(
+        function () { setStatus("Copied CLI command: " + cmd); },
+        function () { setStatus(cmd); }
+      );
     } else {
       setStatus(cmd);
     }
