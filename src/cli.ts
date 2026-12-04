@@ -20,6 +20,7 @@ import {
   renderShowcaseIndexHtml,
   type ShowcaseCardItem,
 } from "./report/html.js";
+import { renderAuditSarif } from "./report/sarif.js";
 
 const HELP_TEXT = `copy-unslop v1.0.0 — Deterministic AI-slop, claim-grounding & EN/ZH/JA ad-law linter
 
@@ -36,7 +37,9 @@ Options:
   --channel <name>      landing | launch | social | ad | ecommerce (default: landing)
   --title <text>        Report title (for --html)
   --html <outFile>      Write self-contained interactive HTML redline report
-  --json                Print machine-readable JSON output
+  --sarif <outFile>     Write SARIF 2.1.0 report for GitHub Code Scanning / CI
+  --format <fmt>        text | json | sarif (default: text)
+  --json                Shorthand for --format json
   --fail-on <level>     block | warn | none (default: block)
   -h, --help            Show this help
 
@@ -62,6 +65,8 @@ function parseArgv(argv: readonly string[]): ParsedArgs {
     "channel",
     "title",
     "html",
+    "sarif",
+    "format",
     "fail-on",
     "examples",
     "out",
@@ -172,6 +177,24 @@ function validateFailThreshold(raw: string | boolean | undefined): FailThreshold
     throw new Error(`Invalid --fail-on "${val}". Expected one of: ${VALID_FAIL_THRESHOLDS.join(", ")}`);
   }
   return val as FailThreshold;
+}
+
+type OutputFormat = "text" | "json" | "sarif";
+
+function validateOutputFormat(
+  rawFormat: string | boolean | undefined,
+  jsonFlag: boolean
+): OutputFormat {
+  if (typeof rawFormat === "string") {
+    if (rawFormat !== "text" && rawFormat !== "json" && rawFormat !== "sarif") {
+      throw new Error(`Invalid --format "${rawFormat}". Expected one of: text, json, sarif`);
+    }
+    if (jsonFlag && rawFormat !== "json") {
+      throw new Error(`Conflicting flags: --json cannot be combined with --format ${rawFormat}`);
+    }
+    return rawFormat;
+  }
+  return jsonFlag ? "json" : "text";
 }
 
 function exceedsThreshold(report: AuditReport, threshold: FailThreshold): boolean {
@@ -298,8 +321,9 @@ function main(): void {
             .map((s) => s.trim())
             .filter(Boolean)
         : [];
-    const jsonOut = Boolean(parsed.flags.json);
+    const outputFormat = validateOutputFormat(parsed.flags.format, Boolean(parsed.flags.json));
     const htmlOut = typeof parsed.flags.html === "string" ? parsed.flags.html : undefined;
+    const sarifOut = typeof parsed.flags.sarif === "string" ? parsed.flags.sarif : undefined;
     const title = typeof parsed.flags.title === "string" ? parsed.flags.title : undefined;
 
     if (parsed.command === "audit") {
@@ -310,8 +334,13 @@ function main(): void {
       if (htmlOut) {
         writeOutFile(htmlOut, renderAuditHtml(report, title ?? `Audit · ${path.basename(target)}`));
       }
-      if (jsonOut) {
+      if (sarifOut) {
+        writeOutFile(sarifOut, renderAuditSarif(report, { uri: target }));
+      }
+      if (outputFormat === "json") {
         console.log(JSON.stringify(report, null, 2));
+      } else if (outputFormat === "sarif") {
+        process.stdout.write(renderAuditSarif(report, { uri: target }));
       } else {
         printAuditSummary(report);
       }
@@ -332,8 +361,13 @@ function main(): void {
       if (htmlOut) {
         writeOutFile(htmlOut, renderDiffHtml(diff));
       }
-      if (jsonOut) {
+      if (sarifOut) {
+        writeOutFile(sarifOut, renderAuditSarif(diff.after, { uri: afterPath }));
+      }
+      if (outputFormat === "json") {
         console.log(JSON.stringify(diff, null, 2));
+      } else if (outputFormat === "sarif") {
+        process.stdout.write(renderAuditSarif(diff.after, { uri: afterPath }));
       } else {
         printDiffSummary(diff);
       }

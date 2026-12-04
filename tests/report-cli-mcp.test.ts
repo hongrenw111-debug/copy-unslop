@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { auditCopy, compareCopy, renderAuditHtml, renderDiffHtml } from "../src/index.js";
+import { auditCopy, compareCopy, renderAuditHtml, renderAuditSarif, renderDiffHtml } from "../src/index.js";
 
 const CLI_PATH = path.resolve("dist/src/cli.js");
 
@@ -155,5 +155,63 @@ test("MCP stdio server handles initialize, tools/list, and all three tools over 
   } finally {
     child.stdin.end();
     child.kill();
+  }
+});
+
+test("SARIF 2.1.0 renderer emits valid spans, sanitized relative URIs, and CLI --sarif/--format support", () => {
+  const copy = "Line one is clean.\nUnlock seamless synergy with 100% guaranteed results!\n";
+  const report = auditCopy({
+    text: copy,
+    channel: "landing",
+    label: "C:\\Users\\alice\\secret-repo\\drafts\\launch.md",
+  });
+  const sarifText = renderAuditSarif(report);
+  const sarif = JSON.parse(sarifText);
+
+  assert.equal(sarif.version, "2.1.0");
+  assert.equal(sarif.runs.length, 1);
+  assert.equal(sarif.runs[0].tool.driver.name, "copy-unslop");
+  assert.ok(sarif.runs[0].tool.driver.rules.length >= 2);
+  assert.ok(sarif.runs[0].results.length >= 2);
+
+  const firstLoc = sarif.runs[0].results[0].locations[0].physicalLocation;
+  assert.equal(firstLoc.artifactLocation.uri, "launch.md");
+  assert.ok(!sarifText.includes("Users"));
+  assert.equal(firstLoc.region.startLine, 2);
+  assert.ok(firstLoc.region.startColumn >= 1);
+  assert.ok(firstLoc.region.endColumn > firstLoc.region.startColumn);
+
+  const relSarif = JSON.parse(renderAuditSarif(report, { uri: "./docs/../marketing/launch.md" }));
+  assert.equal(
+    relSarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri,
+    "marketing/launch.md"
+  );
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "copy-unslop-sarif-"));
+  try {
+    const draftPath = path.join(tmp, "draft.md");
+    const sarifPath = path.join(tmp, "out.sarif");
+    fs.writeFileSync(draftPath, copy, "utf8");
+
+    const fileRun = spawnSync(
+      process.execPath,
+      [CLI_PATH, "audit", draftPath, "--sarif", sarifPath, "--format", "sarif", "--fail-on", "none"],
+      { encoding: "utf8" }
+    );
+    assert.equal(fileRun.status, 0);
+    assert.ok(fs.existsSync(sarifPath));
+    const stdoutSarif = JSON.parse(fileRun.stdout);
+    const writtenSarif = JSON.parse(fs.readFileSync(sarifPath, "utf8"));
+    assert.equal(stdoutSarif.version, "2.1.0");
+    assert.deepEqual(stdoutSarif, writtenSarif);
+
+    const conflictRun = spawnSync(
+      process.execPath,
+      [CLI_PATH, "audit", draftPath, "--json", "--format", "sarif"],
+      { encoding: "utf8" }
+    );
+    assert.equal(conflictRun.status, 2);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

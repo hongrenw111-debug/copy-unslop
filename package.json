@@ -22,6 +22,7 @@
     ".gemini-plugin",
     "assets",
     "mcp_config.json",
+    "action.yml",
     "LICENSE",
     "README.md",
     "README.zh-CN.md",

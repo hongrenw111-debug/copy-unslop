@@ -3,3 +3,4 @@ export { normalizeInput, detectLocale, detectSourceKind } from "./ingest/normali
 export { auditCopy } from "./engine/audit.js";
 export { compareCopy } from "./engine/diff.js";
 export { renderAuditHtml, renderDiffHtml, renderShowcaseIndexHtml } from "./report/html.js";
+export { renderAuditSarif, type SarifOptions } from "./report/sarif.js";
