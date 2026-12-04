@@ -840,10 +840,20 @@ ${SHARED_STYLES}
   <p style="margin-top:16px; max-width:74ch; color:var(--muted);">
     Every card below opens a self-contained HTML redline generated directly by <code>copy-unslop diff</code>. Click highlighted spans to inspect AI clichés, ungrounded numbers, and PRC / FTC / Japan Keihin-Hyojiho compliance violations.
   </p>
+  <div style="margin-top:16px;">
+    <a class="showcase-card" href="${esc(sanitizeHref("./playground.html"))}" style="border-color:var(--accent); background:var(--accent-soft);">
+      <div class="finding-head">
+        <span class="badge badge-dim" style="background:var(--accent); color:#fff;">LIVE PLAYGROUND</span>
+        <span class="pill pill-pass">Runs 100% locally in your browser · 0 API keys</span>
+      </div>
+      <h2>Try copy-unslop Live on Your Own Copy →</h2>
+      <p class="muted" style="margin-bottom:0;">Paste any EN / ZH / JA landing page, social post, or e-commerce listing, test facts whitelists, compare Before/After rewrites, and export SARIF 2.1.0 directly in the browser.</p>
+    </a>
+  </div>
   <main class="showcase-grid">${cards}</main>
   <footer>
     <span>copy-unslop v1.0.0 · zero runtime dependencies</span>
-    <span>Run <code>npm run showcase</code> to regenerate from source fixtures</span>
+    <span>Run <code>npm run showcase</code> to regenerate gallery &amp; live playground</span>
   </footer>
 </div>
 </body>

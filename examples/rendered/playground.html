@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>copy-unslop · Interactive Live Playground</title>
+<style>
+:root {
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-alt: #ece8df;
+  --ink: #15171c;
+  --muted: #59606c;
+  --border: #d8d2c5;
+  --accent: #145c46;
+  --accent-soft: #e6f2ed;
+  --block: #b42318;
+  --block-soft: #fdecea;
+  --warn: #b54708;
+  --warn-soft: #fef3e6;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Yu Gothic UI", "Microsoft YaHei", sans-serif;
+  --serif: Georgia, "Times New Roman", "Songti SC", "Yu Mincho", serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1260px; margin: 0 auto; padding: 24px 20px 56px; }
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--ink);
+}
+.kicker {
+  font-family: var(--mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  font-weight: 700;
+}
+h1 {
+  margin: 4px 0 0;
+  font-family: var(--serif);
+  font-size: clamp(22px, 3vw, 32px);
+  line-height: 1.2;
+}
+.top-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--ink);
+  text-decoration: none;
+}
+.pill-link:hover { border-color: var(--accent); color: var(--accent); }
+.pill-pass { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.pill-fail { background: var(--block-soft); border-color: var(--block); color: var(--block); font-weight: 700; }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.preset-bar, .mode-bar, .export-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 6px 11px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-accent:hover { opacity: 0.92; color: #fff; }
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.field {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.field label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.field select, .field input, .field textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 9px;
+  font-family: var(--sans);
+  font-size: 13px;
+  background: #fdfcf9;
+  color: var(--ink);
+}
+.field textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; line-height: 1.5; }
+.editor-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.editor-grid.diff-mode { grid-template-columns: 1fr 1fr; }
+.editor-grid.with-facts { grid-template-columns: 2fr 1fr; }
+.editor-grid.diff-mode.with-facts { grid-template-columns: 1fr 1fr 0.85fr; }
+@media (max-width: 960px) {
+  .editor-grid.diff-mode, .editor-grid.with-facts, .editor-grid.diff-mode.with-facts { grid-template-columns: 1fr; }
+}
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.metric-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.metric-label { font-family: var(--mono); font-size: 11px; text-transform: uppercase; color: var(--muted); }
+.metric-val { margin-top: 4px; font-family: var(--mono); font-size: 24px; font-weight: 700; display: flex; align-items: baseline; gap: 6px; }
+.metric-val.good { color: var(--accent); }
+.metric-val.mid { color: var(--warn); }
+.metric-val.bad { color: var(--block); }
+.metric-sub { margin-top: 2px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.delta-chip { font-size: 12px; padding: 1px 6px; border-radius: 4px; }
+.delta-good { background: var(--accent-soft); color: var(--accent); }
+.delta-bad { background: var(--block-soft); color: var(--block); }
+.results-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 960px) { .results-grid { grid-template-columns: 1fr; } }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+.copy-box {
+  padding: 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 14.5px;
+  line-height: 1.75;
+  max-height: 520px;
+  overflow-y: auto;
+}
+mark.hl {
+  padding: 1px 3px;
+  border-radius: 3px;
+  cursor: pointer;
+  color: inherit;
+  border-bottom: 2px solid transparent;
+}
+mark.hl-block { background: var(--block-soft); border-bottom-color: var(--block); }
+mark.hl-warn { background: var(--warn-soft); border-bottom-color: var(--warn); }
+mark.hl-info { background: var(--info-soft); border-bottom-color: var(--info); }
+mark.hl.selected { outline: 2px solid var(--ink); }
+.inspector-bar {
+  padding: 12px 14px;
+  background: #faf8f4;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  min-height: 68px;
+}
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: #faf8f4;
+}
+.findings-list {
+  max-height: 490px;
+  overflow-y: auto;
+  padding: 12px;
+  display: grid;
+  gap: 9px;
+}
+.finding-card {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--muted);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.finding-card.sev-block { border-left-color: var(--block); }
+.finding-card.sev-warn { border-left-color: var(--warn); }
+.finding-card.sev-info { border-left-color: var(--info); }
+.finding-card.selected { box-shadow: 0 0 0 2px var(--ink); }
+.finding-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; font-family: var(--mono); font-size: 11px; }
+.badge { padding: 2px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; }
+.badge-block { background: var(--block-soft); color: var(--block); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-info { background: var(--info-soft); color: var(--info); }
+.badge-dim { background: var(--surface-alt); color: var(--ink); }
+.finding-quote { font-family: var(--mono); font-size: 12px; background: var(--surface-alt); padding: 2px 6px; border-radius: 4px; display: inline-block; margin: 3px 0 5px; }
+.finding-reason { margin: 0 0 4px; font-size: 13px; }
+.finding-suggest { margin: 0; font-size: 12.5px; color: var(--accent); }
+.finding-basis { margin: 4px 0 0; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.diff-box { font-family: var(--mono); font-size: 12.5px; max-height: 360px; overflow-y: auto; }
+.diff-line { display: grid; grid-template-columns: 42px 42px 18px 1fr; padding: 2px 10px; border-bottom: 1px solid #f0ede6; white-space: pre-wrap; word-break: break-word; }
+.diff-add { background: #e8f5ee; }
+.diff-remove { background: #fdecec; }
+.status-msg { font-family: var(--mono); font-size: 12px; color: var(--accent); min-height: 18px; }
+footer {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div>
+      <div class="kicker">copy-unslop · interactive browser playground</div>
+      <h1>Live EN / ZH / JA Copy Audit &amp; Redline Workbench</h1>
+    </div>
+    <div class="top-links">
+      <a class="pill pill-link" href="./index.html">← Showcase Gallery</a>
+      <span class="pill">0-LLM · 100% local in browser</span>
+      <span class="pill" id="engine-latency">0.0 ms</span>
+    </div>
+  </header>
+
+  <section class="toolbar" aria-label="Presets and Mode">
+    <div class="preset-bar" id="preset-bar"></div>
+    <div class="mode-bar">
+      <button type="button" class="btn active" id="mode-audit">Single Audit</button>
+      <button type="button" class="btn" id="mode-diff">Before / After Diff</button>
+    </div>
+    <div class="export-bar">
+      <button type="button" class="btn" id="btn-copy-json">Copy JSON</button>
+      <button type="button" class="btn" id="btn-dl-sarif">Download SARIF 2.1.0</button>
+      <button type="button" class="btn" id="btn-copy-cli">Copy CLI</button>
+    </div>
+  </section>
+
+  <div class="status-msg" id="status-msg" role="status" aria-live="polite"></div>
+
+  <section class="controls-grid" aria-label="Audit Options">
+    <div class="field">
+      <label for="opt-locale">Locale</label>
+      <select id="opt-locale">
+        <option value="auto">auto (detect EN / ZH / JA)</option>
+        <option value="en">en (US FTC / SaaS)</option>
+        <option value="zh">zh (PRC Ad Law / XHS / Douyin)</option>
+        <option value="ja">ja (景品表示法 / 薬機法)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="opt-channel">Channel</label>
+      <select id="opt-channel">
+        <option value="landing">landing</option>
+        <option value="launch">launch</option>
+        <option value="social">social</option>
+        <option value="ad">ad</option>
+        <option value="ecommerce">ecommerce</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="opt-source">Input Format</label>
+      <select id="opt-source">
+        <option value="auto">auto</option>
+        <option value="markdown">markdown</option>
+        <option value="html">html</option>
+        <option value="text">text</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="opt-forbidden">Custom Forbidden (comma-separated)</label>
+      <input id="opt-forbidden" type="text" placeholder="e.g. best-in-class, 内部专享" />
+    </div>
+  </section>
+
+  <section class="editor-grid with-facts" id="editor-grid">
+    <div class="field">
+      <label for="input-before" id="label-before">Copy Draft (paste Markdown, HTML, or plain text)</label>
+      <textarea id="input-before" rows="10" spellcheck="false"></textarea>
+    </div>
+    <div class="field" id="field-after" hidden>
+      <label for="input-after">After Rewrite (Compare Against Before)</label>
+      <textarea id="input-after" rows="10" spellcheck="false"></textarea>
+    </div>
+    <div class="field">
+      <label for="input-facts">Approved Facts Whitelist (one per line)</label>
+      <textarea id="input-facts" rows="10" spellcheck="false" placeholder="Indexes 2GB of logs in 40ms&#10;$29/month per team"></textarea>
+    </div>
+  </section>
+
+  <section class="metrics-grid" id="metrics-grid" aria-label="Audit Scores"></section>
+
+  <section class="results-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <span id="redline-title">Interactive Redline (click highlighted span)</span>
+        <span id="detected-meta"></span>
+      </div>
+      <div class="copy-box" id="redline-view"></div>
+      <div class="inspector-bar" id="inspector-bar">Click any highlighted span or finding card to inspect rule rationale, legal basis, and rewrite guidance.</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span id="findings-title">Findings</span>
+        <span id="findings-summary"></span>
+      </div>
+      <div class="filter-row" id="filter-row">
+        <button type="button" class="btn active" data-filter="all">All</button>
+        <button type="button" class="btn" data-filter="block">BLOCK</button>
+        <button type="button" class="btn" data-filter="warn">WARN</button>
+        <button type="button" class="btn" data-filter="info">INFO</button>
+        <button type="button" class="btn" data-filter="compliance">Compliance</button>
+        <button type="button" class="btn" data-filter="claim">Claims</button>
+        <button type="button" class="btn" data-filter="slop">Slop</button>
+      </div>
+      <div class="findings-list" id="findings-list"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="diff-panel" style="margin-top:14px;" hidden>
+    <div class="panel-head">
+      <span>Line-by-Line Rewrite Diff</span>
+      <span id="diff-summary"></span>
+    </div>
+    <div class="diff-box" id="diff-box"></div>
+  </section>
+
+  <footer>
+    <span>copy-unslop v1.0.0 · deterministic browser bundle · zero external CDN · zero API keys</span>
+    <span>All text stays inside your browser tab</span>
+  </footer>
+</div>
+
+<script type="application/json" id="playground-presets">[{"slug":"01-en-saas-landing","title":"EN SaaS Landing Page — TraceBox Log Search","summary":"Strips SaaS buzzwords, em-dash chains, fabricated 10x/50,000+ social-proof numbers, and FTC guarantee traps into factual product copy.","locale":"en","channel":"landing","before":"# 🚀 Unlock the Power of Seamless AI-Powered Log Analytics!!\n\nIn today's fast-paced digital landscape, managing logs isn't just tedious — it's a bottleneck that slows every team down — and legacy tools are broken — costing you hours every week!!\n\nMeet TraceBox, the revolutionary, world-class, all-in-one solution that supercharges your debugging workflow and delivers 10x faster queries with 100% guaranteed results. Trusted by 50,000+ teams and SOC 2 Type II certified, TraceBox is the #1 rated observability platform featured in TechCrunch.\n\n- **Seamless Integration:** Effortlessly streamline your workflow with cutting-edge automation.\n- **Game-Changing Speed:** Unleash transformative 99.99% accuracy at $9/month — only 5 spots left!!\n- **Holistic Insights:** Say goodbye to messy grep commands and hello to frictionless synergy 🔥✨🚀💡🎯📈⚡🎉\n","after":"# Search 2GB of local JSON and syslog files in 40ms to 120ms\n\nTraceBox compiles to a single binary for Linux, macOS, and Windows. It indexes raw JSON and syslog archives locally with SQLite FTS5, so you can filter production incidents without shipping gigabytes to a hosted cluster.\n\n## What you get\n\nTraceBox runs queries directly against local archives on your laptop or jump host. On a 2GB log archive, typical full-text searches return in 40ms to 120ms.\n\nYou install one binary and point it at a log directory. No external search cluster, JVM tuning, or agent daemon is required.\n\n## Pricing\n\nStarter costs $19 per month and covers up to 50GB of monthly ingest. Every paid plan includes a 30-day refund window.\n","factsText":"TraceBox indexes local JSON and syslog files using SQLite FTS5\nTypical query latency is 40ms to 120ms on a 2GB log archive\nStarter plan costs $19 per month for up to 50GB monthly ingest\nSelf-hosted single binary runs on Linux, macOS, and Windows\n30-day refund window on paid plans"},{"slug":"02-zh-xhs-skincare","title":"ZH 小红书护肤种草 — 神经酰胺修护面霜","summary":"清理家人们/绝绝子等油腻黑话、《广告法》绝对化用语、医疗治痘宣称、编造价格与加VX导流，保留真实备案成分与温和体验。","locale":"zh","channel":"social","before":"家人们谁懂啊！！这款全网销量第一的面霜真的绝绝子，直接封神，闭眼冲就完了！！🔥🔥🔥✨💖🎉🌟💯\n\n**核心卖点：** 这款面霜不仅深层补水，更能7天彻底修复屏障、根治敏感肌痘痘，连三甲医院皮肤科医生强推、FDA认证，堪称护肤界天花板！\n\n在这个快节奏的时代，告别烦恼，全网最低价只要79元就能拿下，限时5折错过再等一年！\n\n评论区扣【想要】我私信发你内部券，或者直接加我VX领取同款小样！\n","after":"换季脸颊起皮紧绷，我连用了14天素研神经酰胺舒缓保湿霜，记录一下真实感受。\n\n质地偏清爽乳霜，推开不糊脸。成分表前排主要是神经酰胺NP、角鲨烷和泛醇，没有刺鼻香精味。我是混干皮，晚间洁面后薄涂一层，大概第1周干紧感减轻，满14天鼻翼起皮明显少了不少。\n\n50ml官方日常售价159元，适合预算两百内、想找基础保湿舒缓霜的人。油痘肌夏天用可能会觉得偏润，建议先看自己肤质再决定。\n\n需要看完整成分表和规格，可以直接点品牌小红书官方店铺商品卡了解。\n","factsText":"产品名称：素研神经酰胺舒缓保湿霜\n净含量：50ml\n官方日常售价：159元\n核心成分：神经酰胺NP、角鲨烷、泛醇\n实测记录：连续使用14天，换季脸颊泛红与起皮干紧感有所舒缓（个人混干皮自测）\n购买渠道：品牌小红书官方店铺商品卡"},{"slug":"03-ja-ec-beauty","title":"JA 日本EC美容家電 — Lumina Mini イオン導入器","summary":"AI翻訳調（シームレス・革新的なソリューション）と景品表示法No.1・薬機法「シミを完治」違反・根拠なし医師推奨を除去し、実測仕様に基づく自然な商品ページへ改善。","locale":"ja","channel":"ecommerce","before":"# 現代の忙しいあなたに贈る、革新的なソリューション！！\n\n今日の急速に変化する美容業界において、Lumina Miniは業界No.1・日本一の美顔器です。肌ケアだけでなく、毎日のルーティンもシームレスな体験へ劇的に変える次世代のソリューションです。\n\n皮膚科医監修・臨床試験済みで、シミを完治し100%効果を保証します！医療級のケアで3倍の浸透力を実現し、98%のユーザーが満足しました！！\n\n今だけ限定半額の4,450円、本日限りの特別価格！もう悩む必要はありません。\n","after":"# 1回6分で完了する、重さ98gの軽量イオンケア美顔器\n\nLumina Miniは、温感クレンジングとイオン保湿ケアの2モードに機能を絞った家庭用美顔器です。複雑な操作を省き、いつもの化粧水のあとに取り入れやすい設計にしました。\n\n## 主な仕様\n\n本体重量は98gで、旅行先への持ち運びにもかさばりません。USB-Cで約2時間充電すると、1回6分モード基準で約10回使用できます。\n\n## 価格と保証\n\n販売価格は8,900円（税込）です。購入日より1年間の国内メーカー保証が付きます。お肌に合わない場合は使用を中止してください。\n","factsText":"製品名：Lumina Mini イオンケア美顔器\n本体重量：98g\n充電時間：USB-C 約2時間（満充電で約10回使用可能、1回6分モード基準）\nモード：温感クレンジング・イオン保湿ケアの2モード\n販売価格：8,900円（税込）\n保証：購入日より1年間の国内メーカー保証"},{"slug":"04-en-hn-launch","title":"EN Show HN / Product Launch — CronDiff","summary":"Turns a hype-heavy AI launch post with fake percentages and buzzwords into a direct technical Show HN post backed by measured latency and pricing facts.","locale":"en","channel":"launch","before":"# Introducing CronDiff — The Game-Changing AI-Powered Cron Platform!!\n\nTired of silent cron failures? Meet CronDiff, a revolutionary, cutting-edge platform that doesn't just monitor cron jobs, it transforms DevOps synergy across your entire stack — effortlessly — with zero friction — and world-class reliability!!\n\nIn an era of complex infrastructure, CronDiff delivers 10x faster root-cause analysis with 99.9% guaranteed uptime and FDA-level precision. Trusted by 12,000+ engineering teams and rated #1 platform for DevOps.\n\n- **Seamless Monitoring:** Unlock the full potential of your background jobs.\n- **Transformative Alerts:** Say goodbye to missed failures and hello to guaranteed ROI at $5/month.\n- **Robust Architecture:** Foster a vibrant reliability culture across every team 🚀🔥⚡✨\n","after":"# Show HN: CronDiff, a single-binary diff monitor for cron stdout and exit codes\n\nCronDiff records stdout and exit codes from scheduled jobs in local SQLite and alerts when output shape or exit status diverges from prior runs.\n\n## How it works\n\nYou wrap an existing crontab command with the CronDiff Go binary on Linux or macOS. On a 500KB job log, median diff comparison takes 18ms. I ran it across 42 cron jobs over 14 days to catch silent truncation and empty-output regressions.\n\n## License and hosting\n\nThe binary and local storage engine are Apache-2.0. Optional hosted webhook and email alerting starts at $12 per month.\n","factsText":"CronDiff compares cron job stdout and exit codes across scheduled runs\nRuns as a single Go binary with SQLite storage on Linux and macOS\nMedian diff check takes 18ms on a 500KB output log\nOpen source under Apache-2.0 with optional hosted alerting at $12 per month\nTested across 42 cron jobs over 14 days"}]</script>
+<script src="./playground-engine.js"></script>
+<script>
+(function () {
+  "use strict";
+  const engine = window.CopyUnslop;
+  if (!engine) {
+    document.getElementById("status-msg").textContent = "Error: playground-engine.js failed to load.";
+    return;
+  }
+
+  const presets = JSON.parse(document.getElementById("playground-presets").textContent || "[]");
+  const state = {
+    mode: "audit",
+    filter: "all",
+    selectedIdx: -1,
+    lastReport: null,
+    lastDiff: null,
+    debounceId: null,
+  };
+
+  const els = {
+    presetBar: document.getElementById("preset-bar"),
+    modeAudit: document.getElementById("mode-audit"),
+    modeDiff: document.getElementById("mode-diff"),
+    btnCopyJson: document.getElementById("btn-copy-json"),
+    btnDlSarif: document.getElementById("btn-dl-sarif"),
+    btnCopyCli: document.getElementById("btn-copy-cli"),
+    statusMsg: document.getElementById("status-msg"),
+    latency: document.getElementById("engine-latency"),
+    locale: document.getElementById("opt-locale"),
+    channel: document.getElementById("opt-channel"),
+    source: document.getElementById("opt-source"),
+    forbidden: document.getElementById("opt-forbidden"),
+    editorGrid: document.getElementById("editor-grid"),
+    labelBefore: document.getElementById("label-before"),
+    inputBefore: document.getElementById("input-before"),
+    fieldAfter: document.getElementById("field-after"),
+    inputAfter: document.getElementById("input-after"),
+    inputFacts: document.getElementById("input-facts"),
+    metricsGrid: document.getElementById("metrics-grid"),
+    redlineTitle: document.getElementById("redline-title"),
+    detectedMeta: document.getElementById("detected-meta"),
+    redlineView: document.getElementById("redline-view"),
+    inspectorBar: document.getElementById("inspector-bar"),
+    findingsTitle: document.getElementById("findings-title"),
+    findingsSummary: document.getElementById("findings-summary"),
+    filterRow: document.getElementById("filter-row"),
+    findingsList: document.getElementById("findings-list"),
+    diffPanel: document.getElementById("diff-panel"),
+    diffSummary: document.getElementById("diff-summary"),
+    diffBox: document.getElementById("diff-box"),
+  };
+
+  function setStatus(msg) {
+    els.statusMsg.textContent = msg;
+    if (msg) {
+      setTimeout(function () {
+        if (els.statusMsg.textContent === msg) els.statusMsg.textContent = "";
+      }, 2800);
+    }
+  }
+
+  function parseFacts(raw) {
+    return raw
+      .split(/\r?\n/)
+      .map(function (l) { return l.replace(/^\s*[-*•]\s*/, "").trim(); })
+      .filter(function (l) { return l.length > 0 && !l.startsWith("#"); });
+  }
+
+  function parseForbidden(raw) {
+    return raw.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function scoreTone(score, invert) {
+    const val = invert ? 100 - score : score;
+    if (val >= 80) return "good";
+    if (val >= 55) return "mid";
+    return "bad";
+  }
+
+  function clearNode(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function makeMetricCard(label, valText, tone, subText, deltaHtmlText, deltaClass) {
+    const card = document.createElement("div");
+    card.className = "metric-card";
+    const lbl = document.createElement("div");
+    lbl.className = "metric-label";
+    lbl.textContent = label;
+    const val = document.createElement("div");
+    val.className = "metric-val " + tone;
+    val.textContent = valText;
+    if (deltaHtmlText) {
+      const chip = document.createElement("span");
+      chip.className = "delta-chip " + deltaClass;
+      chip.textContent = deltaHtmlText;
+      val.appendChild(chip);
+    }
+    const sub = document.createElement("div");
+    sub.className = "metric-sub";
+    sub.textContent = subText;
+    card.appendChild(lbl);
+    card.appendChild(val);
+    card.appendChild(sub);
+    return card;
+  }
+
+  function selectFinding(idx, report) {
+    state.selectedIdx = idx;
+    const f = report.findings[idx];
+    clearNode(els.inspectorBar);
+    if (!f) {
+      els.inspectorBar.textContent = "Click any highlighted span or finding card to inspect rule rationale, legal basis, and rewrite guidance.";
+      return;
+    }
+    const line1 = document.createElement("div");
+    const b1 = document.createElement("strong");
+    b1.textContent = "[" + f.severity.toUpperCase() + "] " + f.id + " (L" + f.line + ") ";
+    line1.appendChild(b1);
+    const quote = document.createElement("code");
+    quote.textContent = '"' + f.matched + '"';
+    line1.appendChild(quote);
+
+    const line2 = document.createElement("div");
+    line2.style.marginTop = "4px";
+    line2.textContent = f.reason + " → " + f.suggestion;
+
+    els.inspectorBar.appendChild(line1);
+    els.inspectorBar.appendChild(line2);
+    if (f.basis) {
+      const line3 = document.createElement("div");
+      line3.className = "finding-basis";
+      line3.textContent = "Legal / Policy Basis: " + f.basis;
+      els.inspectorBar.appendChild(line3);
+    }
+
+    document.querySelectorAll("mark.hl.selected, .finding-card.selected").forEach(function (n) {
+      n.classList.remove("selected");
+    });
+    const m = els.redlineView.querySelector('mark[data-idx="' + idx + '"]');
+    if (m) m.classList.add("selected");
+    const c = els.findingsList.querySelector('.finding-card[data-idx="' + idx + '"]');
+    if (c) c.classList.add("selected");
+  }
+
+  function renderRedline(report) {
+    clearNode(els.redlineView);
+    const text = report.normalizedText || "";
+    const sevOrder = { block: 0, warn: 1, info: 2 };
+    const candidates = report.findings
+      .map(function (f, idx) { return { f: f, idx: idx }; })
+      .filter(function (x) { return x.f.end > x.f.start && x.f.start >= 0 && x.f.end <= text.length; })
+      .sort(function (a, b) {
+        const sd = sevOrder[a.f.severity] - sevOrder[b.f.severity];
+        if (sd !== 0) return sd;
+        if (a.f.start !== b.f.start) return a.f.start - b.f.start;
+        return (b.f.end - b.f.start) - (a.f.end - a.f.start);
+      });
+
+    const chosen = [];
+    for (const item of candidates) {
+      const overlaps = chosen.some(function (k) {
+        return item.f.start < k.f.end && item.f.end > k.f.start;
+      });
+      if (!overlaps) chosen.push(item);
+    }
+    chosen.sort(function (a, b) { return a.f.start - b.f.start; });
+
+    let cursor = 0;
+    for (const item of chosen) {
+      if (item.f.start > cursor) {
+        els.redlineView.appendChild(document.createTextNode(text.slice(cursor, item.f.start)));
+      }
+      const mark = document.createElement("mark");
+      mark.className = "hl hl-" + item.f.severity;
+      mark.dataset.idx = String(item.idx);
+      mark.tabIndex = 0;
+      mark.title = "[" + item.f.severity.toUpperCase() + "] " + item.f.id + ": " + item.f.reason;
+      mark.textContent = text.slice(item.f.start, item.f.end);
+      mark.addEventListener("click", function () { selectFinding(item.idx, report); });
+      mark.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          selectFinding(item.idx, report);
+        }
+      });
+      els.redlineView.appendChild(mark);
+      cursor = item.f.end;
+    }
+    if (cursor < text.length) {
+      els.redlineView.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+  }
+
+  function renderFindings(report) {
+    clearNode(els.findingsList);
+    const filtered = report.findings
+      .map(function (f, idx) { return { f: f, idx: idx }; })
+      .filter(function (x) {
+        if (state.filter === "all") return true;
+        return x.f.severity === state.filter || x.f.dimension === state.filter;
+      });
+
+    els.findingsSummary.textContent = filtered.length + " / " + report.findings.length + " shown";
+    if (filtered.length === 0) {
+      const empty = document.createElement("div");
+      empty.style.padding = "16px";
+      empty.style.color = "var(--accent)";
+      empty.style.fontFamily = "var(--mono)";
+      empty.style.fontSize = "13px";
+      empty.textContent = report.findings.length === 0
+        ? "Clean copy. Zero slop, claim, or compliance findings."
+        : "No findings match the active filter.";
+      els.findingsList.appendChild(empty);
+      return;
+    }
+
+    for (const item of filtered) {
+      const f = item.f;
+      const card = document.createElement("article");
+      card.className = "finding-card sev-" + f.severity;
+      card.dataset.idx = String(item.idx);
+
+      const head = document.createElement("div");
+      head.className = "finding-head";
+      const sevBadge = document.createElement("span");
+      sevBadge.className = "badge badge-" + f.severity;
+      sevBadge.textContent = f.severity;
+      const dimBadge = document.createElement("span");
+      dimBadge.className = "badge badge-dim";
+      dimBadge.textContent = f.dimension;
+      const ruleSpan = document.createElement("span");
+      ruleSpan.textContent = f.id + " · L" + f.line;
+      head.appendChild(sevBadge);
+      head.appendChild(dimBadge);
+      head.appendChild(ruleSpan);
+
+      const quote = document.createElement("div");
+      quote.className = "finding-quote";
+      quote.textContent = '"' + f.matched + '"';
+
+      const reason = document.createElement("p");
+      reason.className = "finding-reason";
+      reason.textContent = f.reason;
+
+      const suggest = document.createElement("p");
+      suggest.className = "finding-suggest";
+      suggest.textContent = "Fix: " + f.suggestion;
+
+      card.appendChild(head);
+      card.appendChild(quote);
+      card.appendChild(reason);
+      card.appendChild(suggest);
+
+      if (f.basis) {
+        const basis = document.createElement("p");
+        basis.className = "finding-basis";
+        basis.textContent = f.basis;
+        card.appendChild(basis);
+      }
+
+      card.addEventListener("click", function () { selectFinding(item.idx, report); });
+      els.findingsList.appendChild(card);
+    }
+  }
+
+  function renderDiffLines(diff) {
+    clearNode(els.diffBox);
+    els.diffSummary.textContent = "Resolved " + diff.delta.resolvedCount + " · Remaining " + diff.delta.remainingCount + " · Introduced " + diff.delta.introducedCount;
+    for (const row of diff.lineDiff) {
+      const lineEl = document.createElement("div");
+      lineEl.className = "diff-line" + (row.kind === "add" ? " diff-add" : row.kind === "remove" ? " diff-remove" : "");
+      const c1 = document.createElement("span");
+      c1.textContent = row.beforeLine != null ? String(row.beforeLine) : "";
+      const c2 = document.createElement("span");
+      c2.textContent = row.afterLine != null ? String(row.afterLine) : "";
+      const c3 = document.createElement("span");
+      c3.textContent = row.kind === "add" ? "+" : row.kind === "remove" ? "-" : " ";
+      const c4 = document.createElement("span");
+      c4.textContent = row.text;
+      lineEl.appendChild(c1);
+      lineEl.appendChild(c2);
+      lineEl.appendChild(c3);
+      lineEl.appendChild(c4);
+      els.diffBox.appendChild(lineEl);
+    }
+  }
+
+  function runAudit() {
+    const t0 = performance.now();
+    const facts = parseFacts(els.inputFacts.value);
+    const forbidden = parseForbidden(els.forbidden.value);
+    const common = {
+      locale: els.locale.value,
+      channel: els.channel.value,
+      sourceKind: els.source.value,
+      facts: facts,
+      forbidden: forbidden,
+    };
+
+    clearNode(els.metricsGrid);
+    if (state.mode === "audit") {
+      const report = engine.auditCopy(Object.assign({ text: els.inputBefore.value, label: "playground-draft.md" }, common));
+      const dt = performance.now() - t0;
+      state.lastReport = report;
+      state.lastDiff = null;
+      els.latency.textContent = dt.toFixed(2) + " ms";
+      els.diffPanel.hidden = true;
+      els.redlineTitle.textContent = "Interactive Redline (click highlighted span)";
+      els.detectedMeta.textContent = report.locale.toUpperCase() + " · " + report.channel + " · " + report.sourceKind;
+
+      els.metricsGrid.appendChild(makeMetricCard(
+        "Overall",
+        report.scores.overall + "/100 (" + report.scores.grade + ")",
+        scoreTone(report.scores.overall, false),
+        report.scores.shippable ? "SHIPPABLE" : "HOLD"
+      ));
+      els.metricsGrid.appendChild(makeMetricCard("AI Slop", String(report.scores.slop), scoreTone(report.scores.slop, true), "lower is cleaner"));
+      els.metricsGrid.appendChild(makeMetricCard("Trust", String(report.scores.trust), scoreTone(report.scores.trust, false), "claims & law"));
+      els.metricsGrid.appendChild(makeMetricCard(
+        "Gate Counts",
+        report.counts.block + "B / " + report.counts.warn + "W",
+        report.counts.block > 0 ? "bad" : report.counts.warn > 0 ? "mid" : "good",
+        report.counts.info + " info · " + report.stats.extractedClaimsCount + " claims"
+      ));
+      renderRedline(report);
+      renderFindings(report);
+      selectFinding(-1, report);
+    } else {
+      const diff = engine.compareCopy(
+        Object.assign({ text: els.inputBefore.value, label: "before.md" }, common),
+        { text: els.inputAfter.value, label: "after.md" },
+        "Playground Diff"
+      );
+      const dt = performance.now() - t0;
+      state.lastDiff = diff;
+      state.lastReport = diff.after;
+      els.latency.textContent = dt.toFixed(2) + " ms";
+      els.diffPanel.hidden = false;
+      els.redlineTitle.textContent = "After Rewrite Redline";
+      els.detectedMeta.textContent = diff.after.locale.toUpperCase() + " · " + diff.after.channel;
+
+      const sign = function (n) { return n > 0 ? "+" + n : String(n); };
+      els.metricsGrid.appendChild(makeMetricCard(
+        "Overall",
+        diff.before.scores.overall + " → " + diff.after.scores.overall,
+        scoreTone(diff.after.scores.overall, false),
+        diff.after.scores.shippable ? "After: SHIPPABLE" : "After: HOLD",
+        sign(diff.delta.overallDelta),
+        diff.delta.overallDelta >= 0 ? "delta-good" : "delta-bad"
+      ));
+      els.metricsGrid.appendChild(makeMetricCard(
+        "AI Slop",
+        diff.before.scores.slop + " → " + diff.after.scores.slop,
+        scoreTone(diff.after.scores.slop, true),
+        "lower is cleaner",
+        sign(diff.delta.slopDelta),
+        diff.delta.slopDelta <= 0 ? "delta-good" : "delta-bad"
+      ));
+      els.metricsGrid.appendChild(makeMetricCard(
+        "Blocks",
+        diff.before.counts.block + " → " + diff.after.counts.block,
+        diff.after.counts.block === 0 ? "good" : "bad",
+        "resolved " + diff.delta.resolvedCount,
+        sign(diff.delta.blocksDelta),
+        diff.delta.blocksDelta <= 0 ? "delta-good" : "delta-bad"
+      ));
+      els.metricsGrid.appendChild(makeMetricCard(
+        "Trust",
+        diff.before.scores.trust + " → " + diff.after.scores.trust,
+        scoreTone(diff.after.scores.trust, false),
+        "introduced " + diff.delta.introducedCount,
+        sign(diff.delta.trustDelta),
+        diff.delta.trustDelta >= 0 ? "delta-good" : "delta-bad"
+      ));
+
+      renderRedline(diff.after);
+      renderFindings(diff.after);
+      renderDiffLines(diff);
+      selectFinding(-1, diff.after);
+    }
+  }
+
+  function scheduleAudit() {
+    if (state.debounceId) clearTimeout(state.debounceId);
+    state.debounceId = setTimeout(runAudit, 40);
+  }
+
+  function loadPreset(preset) {
+    els.locale.value = preset.locale || "auto";
+    els.channel.value = preset.channel || "landing";
+    els.source.value = "auto";
+    els.forbidden.value = "";
+    els.inputBefore.value = preset.before || "";
+    els.inputAfter.value = preset.after || "";
+    els.inputFacts.value = preset.factsText || "";
+    runAudit();
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    els.modeAudit.classList.toggle("active", mode === "audit");
+    els.modeDiff.classList.toggle("active", mode === "diff");
+    els.fieldAfter.hidden = mode !== "diff";
+    els.editorGrid.classList.toggle("diff-mode", mode === "diff");
+    els.labelBefore.textContent = mode === "diff"
+      ? "Before Draft"
+      : "Copy Draft (paste Markdown, HTML, or plain text)";
+    runAudit();
+  }
+
+  presets.forEach(function (preset, idx) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn" + (idx === 0 ? " active" : "");
+    btn.textContent = preset.locale.toUpperCase() + " · " + preset.slug.replace(/^\d+-/, "");
+    btn.addEventListener("click", function () {
+      els.presetBar.querySelectorAll(".btn").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      loadPreset(preset);
+    });
+    els.presetBar.appendChild(btn);
+  });
+
+  const blankBtn = document.createElement("button");
+  blankBtn.type = "button";
+  blankBtn.className = "btn";
+  blankBtn.textContent = "Blank Draft";
+  blankBtn.addEventListener("click", function () {
+    els.presetBar.querySelectorAll(".btn").forEach(function (b) { b.classList.remove("active"); });
+    blankBtn.classList.add("active");
+    els.locale.value = "auto";
+    els.channel.value = "landing";
+    els.source.value = "auto";
+    els.forbidden.value = "";
+    els.inputBefore.value = "";
+    els.inputAfter.value = "";
+    els.inputFacts.value = "";
+    runAudit();
+  });
+  els.presetBar.appendChild(blankBtn);
+
+  els.modeAudit.addEventListener("click", function () { setMode("audit"); });
+  els.modeDiff.addEventListener("click", function () { setMode("diff"); });
+
+  els.filterRow.querySelectorAll("button[data-filter]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.filter = btn.dataset.filter || "all";
+      els.filterRow.querySelectorAll("button").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      if (state.lastReport) renderFindings(state.lastReport);
+    });
+  });
+
+  [els.locale, els.channel, els.source].forEach(function (el) { el.addEventListener("change", runAudit); });
+  [els.forbidden, els.inputBefore, els.inputAfter, els.inputFacts].forEach(function (el) {
+    el.addEventListener("input", scheduleAudit);
+  });
+
+  els.btnCopyJson.addEventListener("click", function () {
+    const payload = state.mode === "diff" ? state.lastDiff : state.lastReport;
+    const text = JSON.stringify(payload, null, 2);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { setStatus("Copied JSON report to clipboard."); });
+    } else {
+      setStatus("Clipboard API unavailable in this context.");
+    }
+  });
+
+  els.btnDlSarif.addEventListener("click", function () {
+    if (!state.lastReport) return;
+    const sarif = engine.renderAuditSarif(state.lastReport, { uri: "playground-draft.md" });
+    const blob = new Blob([sarif], { type: "application/sarif+json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "copy-unslop.sarif";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setStatus("Downloaded copy-unslop.sarif (SARIF 2.1.0).");
+  });
+
+  els.btnCopyCli.addEventListener("click", function () {
+    const parts = [
+      "copy-unslop",
+      state.mode === "diff" ? "diff before.md after.md" : "audit draft.md",
+      "--locale " + els.locale.value,
+      "--channel " + els.channel.value,
+    ];
+    if (els.inputFacts.value.trim()) parts.push("--facts facts.txt");
+    if (els.forbidden.value.trim()) parts.push('--forbidden "' + els.forbidden.value.trim().replace(/"/g, "") + '"');
+    const cmd = parts.join(" ");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(cmd).then(function () { setStatus("Copied CLI command: " + cmd); });
+    } else {
+      setStatus(cmd);
+    }
+  });
+
+  if (presets.length > 0) loadPreset(presets[0]);
+  else runAudit();
+})();
+</script>
+</body>
+</html>
