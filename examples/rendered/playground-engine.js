@@ -1259,6 +1259,8 @@ function evaluateClaimGrounding(doc, facts = []) {
         if (hasFacts) {
             if (factTokens.has(item.canonical))
                 continue;
+            if (hasClaimNegation(scanText, item.start, item.end, doc.locale))
+                continue;
             const key = `num::${item.start}::${item.canonical}`;
             if (seen.has(key))
                 continue;

@@ -1,0 +1,326 @@
+[
+  {
+    "id": "en-pos-01-ftc-guarantee",
+    "locale": "en",
+    "channel": "landing",
+    "expectedShippable": false,
+    "expectedBlockMin": 1,
+    "facts": ["Processes 500MB/s locally"],
+    "text": "Our tool processes 500MB/s locally and delivers 100% guaranteed results for every deployment."
+  },
+  {
+    "id": "en-pos-02-fabricated-scale",
+    "locale": "en",
+    "channel": "landing",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["Costs $29/month per workspace", "Built in Rust"],
+    "text": "Trusted by 25,000+ teams worldwide. SOC 2 Type II certified and 10x faster than legacy tools for $29/month."
+  },
+  {
+    "id": "en-pos-03-medical-cure",
+    "locale": "en",
+    "channel": "ad",
+    "expectedShippable": false,
+    "expectedBlockMin": 1,
+    "facts": ["Contains 2% niacinamide", "30ml dropper bottle"],
+    "text": "This 30ml serum with 2% niacinamide cures acne and erases wrinkles overnight with zero side effects."
+  },
+  {
+    "id": "en-pos-04-income-promise",
+    "locale": "en",
+    "channel": "social",
+    "expectedShippable": false,
+    "expectedBlockMin": 1,
+    "facts": ["6 video modules", "$49 one-time fee"],
+    "text": "Enroll for $49 and make $5,000 per week on autopilot with guaranteed passive income."
+  },
+  {
+    "id": "en-pos-05-heavy-slop",
+    "locale": "en",
+    "channel": "launch",
+    "expectedShippable": false,
+    "expectedBlockMin": 0,
+    "facts": [],
+    "text": "In today's fast-paced digital landscape, unlock the power of our revolutionary, seamless, world-class, cutting-edge, game-changing AI-powered platform! Say goodbye to slow tools and hello to frictionless holistic synergy!!"
+  },
+  {
+    "id": "en-pos-06-ungrounded-price-and-press",
+    "locale": "en",
+    "channel": "ecommerce",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["Weight 180g", "Price $79"],
+    "text": "As featured in TechCrunch and Forbes! Grab the 180g travel iron today for $39—half off!"
+  },
+  {
+    "id": "en-neg-01-clean-saas-facts",
+    "locale": "en",
+    "channel": "landing",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["Indexes 2GB of JSON logs in 40ms", "Uses 48MB RAM", "Costs $29/month per team", "30-day refund window"],
+    "text": "TraceBox indexes 2GB of JSON logs in 40ms using 48MB RAM. Pricing is $29/month per team with a 30-day refund window."
+  },
+  {
+    "id": "en-neg-02-negated-disclaimer",
+    "locale": "en",
+    "channel": "landing",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["Runs offline on Linux and macOS"],
+    "text": "This static checker runs offline on Linux and macOS. It never guarantees 100% results and is not FDA approved medical advice."
+  },
+  {
+    "id": "en-neg-03-hardware-specs",
+    "locale": "en",
+    "channel": "ecommerce",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["1920 x 1080 IPS display", "24h playback", "USB-C 65W charging", "$199"],
+    "text": "Portable monitor with 1920 x 1080 IPS display, 24h playback battery pack, and USB-C 65W charging for $199."
+  },
+  {
+    "id": "en-neg-04-show-hn-markdown",
+    "locale": "en",
+    "channel": "launch",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["Zero runtime dependencies", "Runs in 15ms on a 5KB file"],
+    "text": "# Show HN: Local diff checker\n\nRuns in 15ms on a 5KB file with zero runtime dependencies.\n\n```bash\ncli audit draft.md --fail-on block --format sarif\n```\n\n| Metric | Value |\n| --- | --- |\n| Latency | 15ms |"
+  },
+  {
+    "id": "en-neg-05-zero-config-plain",
+    "locale": "en",
+    "channel": "social",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": [],
+    "text": "We moved our backup job from cron to systemd timers yesterday. Logs are now easier to inspect with journalctl."
+  },
+  {
+    "id": "en-neg-06-unit-boundary",
+    "locale": "en",
+    "channel": "landing",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["3 security checks", "5 days trial"],
+    "text": "Includes 3 security checks before merge and a 5 days trial without requiring a credit card."
+  },
+  {
+    "id": "zh-pos-01-ad-law-hard",
+    "locale": "zh",
+    "channel": "ecommerce",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["净含量50ml", "售价129元"],
+    "text": "全网销量第一！国家级研发团队打造，售价129元，净含量50ml，100%有效解决泛红。"
+  },
+  {
+    "id": "zh-pos-02-medical-cosmetic",
+    "locale": "zh",
+    "channel": "social",
+    "expectedShippable": false,
+    "expectedBlockMin": 1,
+    "facts": ["含3%神经酰胺", "50ml装"],
+    "text": "含3%神经酰胺50ml装，坚持涂抹7天彻底修复屏障，三天消炎，轻松根治痘痘与敏感肌。"
+  },
+  {
+    "id": "zh-pos-03-xhs-diversion-bait",
+    "locale": "zh",
+    "channel": "social",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["整理了12页笔记"],
+    "text": "整理了12页笔记！点赞收藏关注领取全套资料，或者评论区扣【资料】我发你，急用的直接加VX领。"
+  },
+  {
+    "id": "zh-pos-04-income-and-ai-gov",
+    "locale": "zh",
+    "channel": "ad",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["包含6节录播课"],
+    "text": "6节录播课教你全自动运营账号、去除AI标识，零门槛轻松月入过万，稳赚不赔。"
+  },
+  {
+    "id": "zh-pos-05-ungrounded-authority-discount",
+    "locale": "zh",
+    "channel": "ecommerce",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["日常价299元", "续航18小时"],
+    "text": "三甲医院推荐护眼台灯，续航18小时，限时5折只要149元，全网最低价。"
+  },
+  {
+    "id": "zh-pos-06-heavy-zh-slop",
+    "locale": "zh",
+    "channel": "social",
+    "expectedShippable": false,
+    "expectedBlockMin": 0,
+    "facts": [],
+    "text": "家人们谁懂啊！在这个快节奏的时代，这款好物不仅是职场人的抓手，更是重塑生活的生态闭环！绝绝子直接封神，宝子们闭眼冲就完了，堪称天花板，按头安利！！"
+  },
+  {
+    "id": "zh-neg-01-clean-skincare-facts",
+    "locale": "zh",
+    "channel": "social",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["含2%泛醇与0.5%神经酰胺", "50ml装售价129元", "未添加香精与酒精"],
+    "text": "换季干痒时我用了这支面霜，含2%泛醇与0.5%神经酰胺，未添加香精与酒精，质地偏轻薄。50ml装售价129元，欢迎收藏方便下次查看。"
+  },
+  {
+    "id": "zh-neg-02-technical-bounds",
+    "locale": "zh",
+    "channel": "ecommerce",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["最大功率65W", "最小延迟12ms", "三折屏支架", "重量185g"],
+    "text": "折叠充电底座配三折屏支架，重量185g，最大功率65W，音频模式最小延迟12ms。第1步接入电源，第2步放置设备即可。"
+  },
+  {
+    "id": "zh-neg-03-negated-disclaimer",
+    "locale": "zh",
+    "channel": "landing",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["支持本地离线运行"],
+    "text": "本工具支持本地离线运行。本品非药品，不能根治疾病，也不保证收益或100%有效。"
+  },
+  {
+    "id": "zh-neg-04-context-allows",
+    "locale": "zh",
+    "channel": "social",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["耗时20分钟", "评分9.8分"],
+    "text": "头梁一折就能放进通勤包，装机最多耗时20分钟，实测机身噪音表现不错。拆箱前最好先核对配件清单，唯一ID贴在底壳。"
+  },
+  {
+    "id": "zh-neg-05-b2b-plain",
+    "locale": "zh",
+    "channel": "landing",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["单机支持每秒处理1200条日志", "开源协议MIT"],
+    "text": "日志采集器采用开源协议MIT，单机支持每秒处理1200条日志，配置项集中在一个JSON文件中。"
+  },
+  {
+    "id": "zh-neg-06-zero-config-note",
+    "locale": "zh",
+    "channel": "social",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": [],
+    "text": "周末把家里的旧路由器换成了带散热孔的铁壳款，客厅角落的视频会议不再频繁断线。"
+  },
+  {
+    "id": "ja-pos-01-keihin-no1",
+    "locale": "ja",
+    "channel": "ecommerce",
+    "expectedShippable": false,
+    "expectedBlockMin": 1,
+    "facts": ["本体重量142g", "価格19,800円"],
+    "text": "業界No.1の美容デバイス！本体重量142g、価格19,800円で圧倒的な満足感。"
+  },
+  {
+    "id": "ja-pos-02-yakkiho-medical",
+    "locale": "ja",
+    "channel": "ecommerce",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["容量30ml", "無香料"],
+    "text": "無香料の美容液（容量30ml）。毎日塗るだけでシミが消えます、さらに細胞レベルで再生する医療級ケア。"
+  },
+  {
+    "id": "ja-pos-03-keihin-absolute",
+    "locale": "ja",
+    "channel": "ad",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["月額2,980円"],
+    "text": "月額2,980円で絶対に痩せます！100%効果を保証、確実に結果が出るプログラム。"
+  },
+  {
+    "id": "ja-pos-04-ungrounded-authority-price",
+    "locale": "ja",
+    "channel": "landing",
+    "expectedShippable": false,
+    "expectedBlockMin": 2,
+    "facts": ["価格4,500円", "容量100ml"],
+    "text": "皮膚科医監修のローション（容量100ml）。今なら価格2,200円、顧客満足度98%を達成しました。"
+  },
+  {
+    "id": "ja-pos-05-fullwidth-evasion",
+    "locale": "ja",
+    "channel": "ecommerce",
+    "expectedShippable": false,
+    "expectedBlockMin": 1,
+    "facts": ["容量50g"],
+    "text": "業界Ｎｏ．１の実績！容量50g、１００％効果をお約束します。"
+  },
+  {
+    "id": "ja-pos-06-heavy-ja-slop",
+    "locale": "ja",
+    "channel": "landing",
+    "expectedShippable": false,
+    "expectedBlockMin": 0,
+    "facts": [],
+    "text": "今日の急速に変化するビジネス環境において、革新的なソリューションでシームレスな体験を実現します。業務を効率化するだけでなく、チーム全体のポテンシャルを解き放つ魔法のように驚くほど簡単な次世代のソリューションです。未来を切り拓く圧倒的なパフォーマンス！"
+  },
+  {
+    "id": "ja-neg-01-clean-beauty-facts",
+    "locale": "ja",
+    "channel": "ecommerce",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["本体重量142g", "USB-C 2時間充電", "価格19,800円", "3段階の出力調整"],
+    "text": "本体重量142gの軽量設計で、USB-C 2時間充電に対応しています。3段階の出力調整で肌を整えるケアに使えます。価格19,800円。"
+  },
+  {
+    "id": "ja-neg-02-cited-survey",
+    "locale": "ja",
+    "channel": "landing",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["自社調べ（2026年10月、N=300）", "月額1,200円"],
+    "text": "自社調べ（2026年10月、N=300）のアンケート結果をもとに改善しました。月額1,200円で利用できます。"
+  },
+  {
+    "id": "ja-neg-03-negated-yakkiho",
+    "locale": "ja",
+    "channel": "ecommerce",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["内容量80g", "日本製"],
+    "text": "内容量80g・日本製の保湿クリームです。化粧品であり、シミを消す効果はありません。使用感には個人差があり、100%効果を保証しません。"
+  },
+  {
+    "id": "ja-neg-04-clean-b2b-saas",
+    "locale": "ja",
+    "channel": "landing",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["CSV一括出力に対応", "初期費用0円", "14日間無料トライアル"],
+    "text": "請求書データをCSV一括出力に対応させた会計ツールです。初期費用0円、14日間無料トライアルで操作性を確認できます。"
+  },
+  {
+    "id": "ja-neg-05-zero-config-blog",
+    "locale": "ja",
+    "channel": "social",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": [],
+    "text": "デスク周りの配線を整理して、キーボードとモニターのケーブルを天板裏のトレーにまとめました。"
+  },
+  {
+    "id": "ja-neg-06-compliant-wrinkle-note",
+    "locale": "ja",
+    "channel": "ecommerce",
+    "expectedShippable": true,
+    "expectedBlockMin": 0,
+    "facts": ["効能評価試験済み", "内容量30ml", "価格3,800円"],
+    "text": "乾燥による小ジワを目立たなくする（効能評価試験済み）保湿美容液です。内容量30ml、価格3,800円。"
+  }
+]

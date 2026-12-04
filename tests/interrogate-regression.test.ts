@@ -288,3 +288,40 @@ test("Regression #13: EN docs quoting JA phrases stay EN; Markdown code/table da
   });
   assert.ok(socialEvasion.counts.block >= 2);
 });
+
+test("Regression #14: Negated numeric disclaimers pass with --facts while positive idioms cannot bypass numeric grounding", () => {
+  const enNeg = auditCopy({
+    text: "Runs offline. It never guarantees 100% results.",
+    locale: "en",
+    facts: ["Runs offline"],
+  });
+  assert.equal(enNeg.counts.block, 0, JSON.stringify(enNeg.findings));
+
+  const zhNeg = auditCopy({
+    text: "支持本地运行。本品非药品，也不保证收益或100%有效。",
+    locale: "zh",
+    facts: ["支持本地运行"],
+  });
+  assert.equal(zhNeg.counts.block, 0, JSON.stringify(zhNeg.findings));
+
+  const jaNeg = auditCopy({
+    text: "内容量80g。使用感には個人差があり、100%効果を保証しません。",
+    locale: "ja",
+    facts: ["内容量80g"],
+  });
+  assert.equal(jaNeg.counts.block, 0, JSON.stringify(jaNeg.findings));
+
+  const enBypass = auditCopy({
+    text: "Without hassle, get 10x faster throughput immediately.",
+    locale: "en",
+    facts: ["Runs offline"],
+  });
+  assert.ok(enBypass.findings.some((f) => f.id === "claim.ungrounded_number" && f.matched === "10x"));
+
+  const zhBypass = auditCopy({
+    text: "无添加更安心，今天下单5折只要19元。",
+    locale: "zh",
+    facts: ["售价99元"],
+  });
+  assert.ok(zhBypass.findings.some((f) => f.id === "claim.ungrounded_number" && f.severity === "block"));
+});
