@@ -1,10 +1,11 @@
-import type {
-  Channel,
-  CopyInput,
-  Locale,
-  LocaleOption,
-  NormalizedDocument,
-  SourceKind,
+import {
+  buildSafeExcerpt,
+  type Channel,
+  type CopyInput,
+  type Locale,
+  type LocaleOption,
+  type NormalizedDocument,
+  type SourceKind,
 } from "../domain/types.js";
 
 const HTML_DOC_PREFIX_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i;
@@ -132,12 +133,7 @@ export function offsetToLine(lineStarts: readonly number[], offset: number): num
 }
 
 export function buildExcerpt(text: string, start: number, end: number, radius = 32): string {
-  const from = Math.max(0, start - radius);
-  const to = Math.min(text.length, end + radius);
-  const raw = text.slice(from, to).replace(/\s+/g, " ").trim();
-  const prefix = from > 0 ? "..." : "";
-  const suffix = to < text.length ? "..." : "";
-  return `${prefix}${raw}${suffix}`;
+  return buildSafeExcerpt(text, start, end, radius);
 }
 
 function countWords(text: string): number {
@@ -157,11 +153,35 @@ function countSentences(text: string): number {
 export function normalizeInput(input: CopyInput): NormalizedDocument {
   const raw = input.text.replace(/\r\n/g, "\n");
   const sourceKind = detectSourceKind(raw, input.sourceKind);
-  let text = sourceKind === "html" ? stripHtmlToReadableText(raw) : raw;
-  if (sourceKind === "markdown") {
-    text = text.replace(FRONTMATTER_RE, "");
+  let sourceLineOffset = 0;
+  let firstLineColOffset = 0;
+
+  let text: string;
+  if (sourceKind === "html") {
+    text = stripHtmlToReadableText(raw);
+  } else {
+    text = raw;
+    if (sourceKind === "markdown") {
+      const fmMatch = FRONTMATTER_RE.exec(text);
+      if (fmMatch) {
+        sourceLineOffset += (fmMatch[0].match(/\n/g) ?? []).length;
+        text = text.slice(fmMatch[0].length);
+      }
+    }
+    const leadMatch = /^[\s]+/.exec(text);
+    if (leadMatch) {
+      const lead = leadMatch[0];
+      const nlMatches = lead.match(/\n/g);
+      if (nlMatches) {
+        sourceLineOffset += nlMatches.length;
+        const lastNl = lead.lastIndexOf("\n");
+        firstLineColOffset = lead.length - lastNl - 1;
+      } else {
+        firstLineColOffset = lead.length;
+      }
+    }
+    text = text.trim();
   }
-  text = text.trim();
 
   const locale = detectLocale(text, input.locale);
   const channel: Channel = input.channel ?? "landing";
@@ -174,6 +194,8 @@ export function normalizeInput(input: CopyInput): NormalizedDocument {
     channel,
     sourceKind,
     lineStarts,
+    sourceLineOffset,
+    firstLineColOffset,
     stats: {
       chars: text.length,
       words: countWords(text),

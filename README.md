@@ -17,7 +17,14 @@ Generated directly from `examples/` via `npm run showcase`:
 | [Lumina Mini Beauty Device](examples/rendered/03-ja-ec-beauty.html) | `ja` / `ecommerce` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `11 -> 0` | `22` |
 | [CronDiff Show HN Post](examples/rendered/04-en-hn-launch.html) | `en` / `launch` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `7 -> 0` | `28` |
 
-Open [`examples/rendered/index.html`](examples/rendered/index.html) locally in any browser, or explore the **[Live Interactive Showcase](https://hongrenw111-debug.github.io/copy-unslop/)** (zero build step, zero external CDN).
+Open [`examples/rendered/index.html`](examples/rendered/index.html) locally in any browser, explore the **[Live Interactive Showcase](https://hongrenw111-debug.github.io/copy-unslop/)**, or paste your own EN / ZH / JA copy directly in the **[Zero-Dependency Browser Playground](https://hongrenw111-debug.github.io/copy-unslop/playground.html)** (100% local in-browser execution, zero external CDN, zero API keys).
+
+## Measured 36-Case Trilingual Benchmark
+
+Run `npm run bench` to reproduce against [`bench/corpus.json`](bench/corpus.json) (18 hard-violation positive cases + 18 boundary-trap compliant negative cases across EN / ZH / JA):
+
+- **Precision / Recall / F1**: `100%` / `100%` / `100%` (`0%` false-positive rate, `100%` locale auto-detection accuracy)
+- **Latency (360 runs)**: `p50 = 0.043ms`, `p95 = 0.104ms`, `p99 = 0.253ms`
 
 ## What It Checks (0-LLM Pure Engine)
 
@@ -57,8 +64,24 @@ node dist/src/cli.js diff \
   --facts examples/01-en-saas-landing/facts.txt \
   --html out/redline.html
 
-# Machine-readable JSON output for CI (exit 0 pass, exit 1 threshold exceeded, exit 2 error)
+# Machine-readable JSON or SARIF 2.1.0 output for CI / GitHub Code Scanning (exit 0 pass, exit 1 threshold exceeded, exit 2 error)
 node dist/src/cli.js audit draft.md --facts facts.txt --fail-on block --json
+node dist/src/cli.js audit draft.md --facts facts.txt --sarif copy-unslop.sarif --format sarif
+```
+
+### GitHub Action (Zero Runtime Dependencies)
+
+Use the bundled [`action.yml`](action.yml) in any workflow to gate marketing PRs and optionally upload SARIF 2.1.0 results to GitHub Code Scanning:
+
+```yaml
+- uses: hongrenw111-debug/copy-unslop@main
+  with:
+    file: docs/landing.md
+    facts: docs/facts.txt
+    channel: landing
+    fail-on: block
+    sarif-file: copy-unslop.sarif
+    upload-sarif: "true"
 ```
 
 ### Install as Agent Skill / Plugin / MCP Server

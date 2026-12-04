@@ -97,20 +97,29 @@ runs:
           if (process.env.INPUT_FORBIDDEN) args.push("--forbidden", process.env.INPUT_FORBIDDEN);
           if (process.env.INPUT_SARIF_FILE) args.push("--sarif", process.env.INPUT_SARIF_FILE);
           if (process.env.INPUT_HTML_FILE) args.push("--html", process.env.INPUT_HTML_FILE);
-          const res = spawnSync(process.execPath, args, { encoding: "utf8" });
+          const res = spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
           if (res.stderr) process.stderr.write(res.stderr);
-          if (res.status === 2 || !res.stdout.trim()) process.exit(res.status || 2);
-          const report = JSON.parse(res.stdout);
           const out = process.env.GITHUB_OUTPUT;
+          const sarifCreated = Boolean(process.env.INPUT_SARIF_FILE && fs.existsSync(process.env.INPUT_SARIF_FILE));
+          if (res.error) {
+            if (out) fs.appendFileSync(out, `sarif_generated=${sarifCreated}\n`);
+            console.error(`[copy-unslop] process error: ${res.error.message}`);
+            process.exit(2);
+          }
+          if (res.status === 2 || !res.stdout.trim()) {
+            if (out) fs.appendFileSync(out, `sarif_generated=${sarifCreated}\n`);
+            process.exit(res.status ?? 2);
+          }
+          const report = JSON.parse(res.stdout);
           if (out) {
-            fs.appendFileSync(out, `shippable=${report.scores.shippable}\noverall_score=${report.scores.overall}\nblock_count=${report.counts.block}\nwarn_count=${report.counts.warn}\n`);
+            fs.appendFileSync(out, `shippable=${report.scores.shippable}\noverall_score=${report.scores.overall}\nblock_count=${report.counts.block}\nwarn_count=${report.counts.warn}\nsarif_generated=${sarifCreated}\n`);
           }
           console.log(`[copy-unslop] score=${report.scores.overall}/100 grade=${report.scores.grade} block=${report.counts.block} warn=${report.counts.warn}`);
           process.exit(res.status ?? 0);
         '
 
     - name: Upload SARIF to GitHub Code Scanning
-      if: always() && inputs.upload-sarif == 'true' && inputs.sarif-file != ''
+      if: ${{ !cancelled() && inputs.upload-sarif == 'true' && steps.audit.outputs.sarif_generated == 'true' }}
       uses: github/codeql-action/upload-sarif@v3
       with:
         sarif_file: ${{ inputs.sarif-file }}

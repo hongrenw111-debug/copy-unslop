@@ -8,6 +8,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.VALID_FAIL_THRESHOLDS = exports.VALID_CHANNELS = exports.VALID_LOCALES = exports.SEVERITY_RANK = void 0;
 exports.foldFullWidthAscii = foldFullWidthAscii;
 exports.maskMarkdownNonProse = maskMarkdownNonProse;
+exports.buildSafeExcerpt = buildSafeExcerpt;
 exports.SEVERITY_RANK = {
     block: 0,
     warn: 1,
@@ -38,6 +39,24 @@ function maskMarkdownNonProse(text) {
         .replace(/```[\s\S]*?```/g, preserveNewlines)
         .replace(/`[^`\n]+`/g, preserveNewlines);
 }
+function buildSafeExcerpt(text, start, end, radius = 28) {
+    let from = Math.max(0, start - radius);
+    let to = Math.min(text.length, end + radius);
+    if (from > 0 && from < text.length) {
+        const code = text.charCodeAt(from);
+        if (code >= 0xdc00 && code <= 0xdfff)
+            from += 1;
+    }
+    if (to > 0 && to < text.length) {
+        const code = text.charCodeAt(to - 1);
+        if (code >= 0xd800 && code <= 0xdbff)
+            to -= 1;
+    }
+    if (to < from)
+        to = from;
+    const snippet = text.slice(from, to).replace(/\s+/g, " ").trim();
+    return `${from > 0 ? "..." : ""}${snippet}${to < text.length ? "..." : ""}`;
+}
 
   },
   "./ingest/normalize.js": function (require, exports, module) {
@@ -49,6 +68,7 @@ exports.buildLineStarts = buildLineStarts;
 exports.offsetToLine = offsetToLine;
 exports.buildExcerpt = buildExcerpt;
 exports.normalizeInput = normalizeInput;
+const types_js_1 = require("../domain/types.js");
 const HTML_DOC_PREFIX_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i;
 const HTML_BLOCK_TAG_RE = /<\/?(?:html|head|body|main|section|article|aside|header|footer|nav|div|h[1-6]|p|ul|ol|li|table|thead|tbody|tr|blockquote|pre|hr)\b[^>]*>/gi;
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---\r?\n/;
@@ -174,12 +194,7 @@ function offsetToLine(lineStarts, offset) {
     return Math.max(1, hi + 1);
 }
 function buildExcerpt(text, start, end, radius = 32) {
-    const from = Math.max(0, start - radius);
-    const to = Math.min(text.length, end + radius);
-    const raw = text.slice(from, to).replace(/\s+/g, " ").trim();
-    const prefix = from > 0 ? "..." : "";
-    const suffix = to < text.length ? "..." : "";
-    return `${prefix}${raw}${suffix}`;
+    return (0, types_js_1.buildSafeExcerpt)(text, start, end, radius);
 }
 function countWords(text) {
     const latinWords = (text.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) ?? []).length;
@@ -196,11 +211,36 @@ function countSentences(text) {
 function normalizeInput(input) {
     const raw = input.text.replace(/\r\n/g, "\n");
     const sourceKind = detectSourceKind(raw, input.sourceKind);
-    let text = sourceKind === "html" ? stripHtmlToReadableText(raw) : raw;
-    if (sourceKind === "markdown") {
-        text = text.replace(FRONTMATTER_RE, "");
+    let sourceLineOffset = 0;
+    let firstLineColOffset = 0;
+    let text;
+    if (sourceKind === "html") {
+        text = stripHtmlToReadableText(raw);
     }
-    text = text.trim();
+    else {
+        text = raw;
+        if (sourceKind === "markdown") {
+            const fmMatch = FRONTMATTER_RE.exec(text);
+            if (fmMatch) {
+                sourceLineOffset += (fmMatch[0].match(/\n/g) ?? []).length;
+                text = text.slice(fmMatch[0].length);
+            }
+        }
+        const leadMatch = /^[\s]+/.exec(text);
+        if (leadMatch) {
+            const lead = leadMatch[0];
+            const nlMatches = lead.match(/\n/g);
+            if (nlMatches) {
+                sourceLineOffset += nlMatches.length;
+                const lastNl = lead.lastIndexOf("\n");
+                firstLineColOffset = lead.length - lastNl - 1;
+            }
+            else {
+                firstLineColOffset = lead.length;
+            }
+        }
+        text = text.trim();
+    }
     const locale = detectLocale(text, input.locale);
     const channel = input.channel ?? "landing";
     const lineStarts = buildLineStarts(text);
@@ -211,6 +251,8 @@ function normalizeInput(input) {
         channel,
         sourceKind,
         lineStarts,
+        sourceLineOffset,
+        firstLineColOffset,
         stats: {
             chars: text.length,
             words: countWords(text),
@@ -345,10 +387,7 @@ const REPEATED_EXCLAMATION_RE = /[!！]{2,}/;
 const BOLD_COLON_BULLET_RE = /(?:^|\n)\s*[-*•]\s+\*\*[^*\n]{2,40}[:：]\*\*/g;
 const MARKDOWN_SYNTAX_RE = /\*\*[^*\n]{2,40}\*\*|(?:^|\n)#{1,4}\s+\S/;
 function buildExcerptLocal(text, start, end) {
-    const from = Math.max(0, start - 28);
-    const to = Math.min(text.length, end + 28);
-    const snippet = text.slice(from, to).replace(/\s+/g, " ").trim();
-    return `${from > 0 ? "..." : ""}${snippet}${to < text.length ? "..." : ""}`;
+    return (0, types_js_1.buildSafeExcerpt)(text, start, end, 28);
 }
 function lineOf(lineStarts, offset) {
     let lo = 0;
@@ -773,10 +812,7 @@ function lineOf(lineStarts, offset) {
     return Math.max(1, hi + 1);
 }
 function buildExcerptLocal(text, start, end) {
-    const from = Math.max(0, start - 28);
-    const to = Math.min(text.length, end + 28);
-    const snippet = text.slice(from, to).replace(/\s+/g, " ").trim();
-    return `${from > 0 ? "..." : ""}${snippet}${to < text.length ? "..." : ""}`;
+    return (0, types_js_1.buildSafeExcerpt)(text, start, end, 28);
 }
 function extractCurrentClauseBefore(text, start, maxLen) {
     const raw = text.slice(Math.max(0, start - maxLen), start);
@@ -1209,23 +1245,39 @@ function lineOf(lineStarts, offset) {
     return Math.max(1, hi + 1);
 }
 function buildExcerptLocal(text, start, end) {
-    const from = Math.max(0, start - 28);
-    const to = Math.min(text.length, end + 28);
-    const snippet = text.slice(from, to).replace(/\s+/g, " ").trim();
-    return `${from > 0 ? "..." : ""}${snippet}${to < text.length ? "..." : ""}`;
+    return (0, types_js_1.buildSafeExcerpt)(text, start, end, 28);
 }
-function hasClaimNegation(text, start, end, locale) {
-    const re = NEGATION_RE[locale];
-    const maxLen = locale === "en" ? 28 : 8;
+const CLAUSE_BREAKS = [".", "!", "?", ";", ":", ",", "|", "—", "–", "。", "！", "？", "；", "：", "，", "、", "\n"];
+const STRICT_DISCLAIMER_RE = {
+    en: /\b(?:not|never|cannot|can't|does\s+not|doesn't|do\s+not|don't|won't|will\s+not|no)\s+(?:guarantee(?:s|d|ing)?|promise(?:s|d|ing)?|claim(?:s|ed|ing)?|ensure(?:s|d|ing)?|assure(?:s|d|ing)?)\b/i,
+    zh: /(?:不|不能|无法|不会|未|绝不|决不|并不)(?:保证|承诺|宣称|确保|担保)/,
+    ja: /(?:保証|約束)(?:しません|しない|いたしません|できません)|とは限りません/,
+};
+const DISCOUNT_TAIL_RE = /^\s*(?:off\b|discount\b|オフ|割引|引)/i;
+function extractClauseBefore(text, start, maxLen) {
     const rawBefore = text.slice(Math.max(0, start - maxLen), start);
-    const breaks = [".", "!", "?", ";", ",", "。", "！", "？", "；", "，", "、", "\n"];
     let cut = -1;
-    for (const ch of breaks) {
+    for (const ch of CLAUSE_BREAKS) {
         const idx = rawBefore.lastIndexOf(ch);
         if (idx > cut)
             cut = idx;
     }
-    let before = cut >= 0 ? rawBefore.slice(cut + 1) : rawBefore;
+    return cut >= 0 ? rawBefore.slice(cut + 1) : rawBefore;
+}
+function extractClauseAfter(text, end, maxLen) {
+    const rawAfter = text.slice(end, Math.min(text.length, end + maxLen));
+    let stop = -1;
+    for (const ch of CLAUSE_BREAKS) {
+        const idx = rawAfter.indexOf(ch);
+        if (idx >= 0 && (stop === -1 || idx < stop))
+            stop = idx;
+    }
+    return stop >= 0 ? rawAfter.slice(0, stop) : rawAfter;
+}
+function hasClaimNegation(text, start, end, locale) {
+    const re = NEGATION_RE[locale];
+    const maxLen = locale === "en" ? 28 : 8;
+    let before = extractClauseBefore(text, start, maxLen);
     if (locale === "zh")
         before = before.replace(ZH_NON_NEGATION_IDIOMS_RE, "");
     else if (locale === "en")
@@ -1233,12 +1285,24 @@ function hasClaimNegation(text, start, end, locale) {
     if (re.test(before))
         return true;
     if (locale === "ja") {
-        const rawAfter = text.slice(end, Math.min(text.length, end + 14));
-        const stop = rawAfter.search(/[。！？、,\n]/);
-        const after = stop >= 0 ? rawAfter.slice(0, stop) : rawAfter;
+        const after = extractClauseAfter(text, end, 14);
         if (re.test(after))
             return true;
     }
+    return false;
+}
+function isDisclaimerNegatedNumber(text, item, locale) {
+    if (item.kind !== "percentage")
+        return false;
+    const after = extractClauseAfter(text, item.end, 16);
+    if (DISCOUNT_TAIL_RE.test(after))
+        return false;
+    const re = STRICT_DISCLAIMER_RE[locale];
+    const before = extractClauseBefore(text, item.start, locale === "en" ? 28 : 10);
+    if (re.test(before))
+        return true;
+    if (locale === "ja" && re.test(after))
+        return true;
     return false;
 }
 function evaluateClaimGrounding(doc, facts = []) {
@@ -1259,7 +1323,7 @@ function evaluateClaimGrounding(doc, facts = []) {
         if (hasFacts) {
             if (factTokens.has(item.canonical))
                 continue;
-            if (hasClaimNegation(scanText, item.start, item.end, doc.locale))
+            if (isDisclaimerNegatedNumber(scanText, item, doc.locale))
                 continue;
             const key = `num::${item.start}::${item.canonical}`;
             if (seen.has(key))
@@ -1485,6 +1549,8 @@ function auditCopy(input) {
         },
         findings,
         normalizedText: doc.text,
+        sourceLineOffset: doc.sourceLineOffset ?? 0,
+        firstLineColOffset: doc.firstLineColOffset ?? 0,
         facts,
     };
 }
@@ -1585,6 +1651,7 @@ function compareCopy(beforeInput, afterInput, title = "Copy Unslop Redline Diff"
         ...afterInput,
         locale: explicitLocale,
         channel: afterInput.channel ?? before.channel,
+        sourceKind: afterInput.sourceKind ?? beforeInput.sourceKind,
         facts: afterInput.facts ?? beforeInput.facts,
         forbidden: afterInput.forbidden ?? beforeInput.forbidden,
         label: afterInput.label ?? "After",
@@ -1629,22 +1696,34 @@ function sanitizeArtifactUri(raw) {
     if (!trimmed || trimmed === "-")
         return "stdin";
     const posix = trimmed.replace(/\\/g, "/");
-    if (/^[A-Za-z]:\//.test(posix) || posix.startsWith("/") || posix.startsWith("//")) {
-        const parts = posix.split("/").filter(Boolean);
-        return parts[parts.length - 1] ?? "copy.txt";
-    }
+    const hasScheme = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(posix);
+    const hasDrive = /^[A-Za-z]:/.test(posix);
+    const isAbs = hasScheme || hasDrive || posix.startsWith("/") || posix.startsWith("//");
     const stack = [];
+    let escapedRoot = false;
     for (const seg of posix.split("/")) {
         if (!seg || seg === ".")
             continue;
         if (seg === "..") {
             if (stack.length > 0)
                 stack.pop();
+            else
+                escapedRoot = true;
             continue;
         }
         stack.push(seg);
     }
-    return stack.length > 0 ? stack.join("/") : "copy.txt";
+    let kept;
+    if (isAbs || escapedRoot) {
+        const cleanLeaf = [...stack]
+            .reverse()
+            .find((seg) => !seg.includes(":") && seg !== "." && seg !== "..");
+        kept = cleanLeaf ? [cleanLeaf] : ["copy.txt"];
+    }
+    else {
+        kept = stack.length > 0 ? stack : ["copy.txt"];
+    }
+    return kept.map((seg) => encodeURIComponent(seg)).join("/");
 }
 function computeLineStarts(text) {
     const starts = [0];
@@ -1713,11 +1792,17 @@ function renderAuditSarif(report, options = {}) {
             tags: ["copy-unslop", sample.dimension, sample.locale],
         },
     }));
+    const lineOffset = report.sourceLineOffset ?? 0;
+    const colOffset = report.firstLineColOffset ?? 0;
     const results = report.findings.map((f) => {
-        const startPos = offsetToLineCol(lineStarts, f.start, textLen);
+        const rawStart = offsetToLineCol(lineStarts, f.start, textLen);
         const endOffset = Math.max(f.end, Math.min(textLen, f.start + 1));
-        const endPos = offsetToLineCol(lineStarts, endOffset, textLen);
-        const fingerprint = fnv1aHex(`${uri}|${f.id}|${startPos.line}|${f.matched}`);
+        const rawEnd = offsetToLineCol(lineStarts, endOffset, textLen);
+        const startLine = rawStart.line + lineOffset;
+        const startColumn = rawStart.line === 1 ? rawStart.column + colOffset : rawStart.column;
+        const endLine = rawEnd.line + lineOffset;
+        const endColumn = rawEnd.line === 1 ? rawEnd.column + colOffset : rawEnd.column;
+        const fingerprint = fnv1aHex(`${uri}|${f.id}|${startLine}:${startColumn}|${f.matched}`);
         return {
             ruleId: f.id,
             level: toSarifLevel(f.severity),
@@ -1727,10 +1812,10 @@ function renderAuditSarif(report, options = {}) {
                     physicalLocation: {
                         artifactLocation: { uri },
                         region: {
-                            startLine: startPos.line,
-                            startColumn: startPos.column,
-                            endLine: endPos.line,
-                            endColumn: endPos.column,
+                            startLine,
+                            startColumn,
+                            endLine,
+                            endColumn,
                             snippet: { text: f.excerpt },
                         },
                     },

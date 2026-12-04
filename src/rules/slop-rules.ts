@@ -1,4 +1,5 @@
 import {
+  buildSafeExcerpt,
   foldFullWidthAscii,
   maskMarkdownNonProse,
   type Channel,
@@ -157,10 +158,7 @@ const BOLD_COLON_BULLET_RE = /(?:^|\n)\s*[-*•]\s+\*\*[^*\n]{2,40}[:：]\*\*/g;
 const MARKDOWN_SYNTAX_RE = /\*\*[^*\n]{2,40}\*\*|(?:^|\n)#{1,4}\s+\S/;
 
 function buildExcerptLocal(text: string, start: number, end: number): string {
-  const from = Math.max(0, start - 28);
-  const to = Math.min(text.length, end + 28);
-  const snippet = text.slice(from, to).replace(/\s+/g, " ").trim();
-  return `${from > 0 ? "..." : ""}${snippet}${to < text.length ? "..." : ""}`;
+  return buildSafeExcerpt(text, start, end, 28);
 }
 
 function lineOf(lineStarts: readonly number[], offset: number): number {

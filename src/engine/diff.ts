@@ -99,6 +99,7 @@ export function compareCopy(
     ...afterInput,
     locale: explicitLocale,
     channel: afterInput.channel ?? before.channel,
+    sourceKind: afterInput.sourceKind ?? beforeInput.sourceKind,
     facts: afterInput.facts ?? beforeInput.facts,
     forbidden: afterInput.forbidden ?? beforeInput.forbidden,
     label: afterInput.label ?? "After",

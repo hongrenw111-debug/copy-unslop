@@ -1,4 +1,5 @@
 import {
+  buildSafeExcerpt,
   foldFullWidthAscii,
   maskMarkdownNonProse,
   type Finding,
@@ -363,33 +364,63 @@ function lineOf(lineStarts: readonly number[], offset: number): number {
 }
 
 function buildExcerptLocal(text: string, start: number, end: number): string {
-  const from = Math.max(0, start - 28);
-  const to = Math.min(text.length, end + 28);
-  const snippet = text.slice(from, to).replace(/\s+/g, " ").trim();
-  return `${from > 0 ? "..." : ""}${snippet}${to < text.length ? "..." : ""}`;
+  return buildSafeExcerpt(text, start, end, 28);
+}
+
+const CLAUSE_BREAKS = [".", "!", "?", ";", ":", ",", "|", "—", "–", "。", "！", "？", "；", "：", "，", "、", "\n"];
+
+const STRICT_DISCLAIMER_RE: Readonly<Record<Locale, RegExp>> = {
+  en: /\b(?:not|never|cannot|can't|does\s+not|doesn't|do\s+not|don't|won't|will\s+not|no)\s+(?:guarantee(?:s|d|ing)?|promise(?:s|d|ing)?|claim(?:s|ed|ing)?|ensure(?:s|d|ing)?|assure(?:s|d|ing)?)\b/i,
+  zh: /(?:不|不能|无法|不会|未|绝不|决不|并不)(?:保证|承诺|宣称|确保|担保)/,
+  ja: /(?:保証|約束)(?:しません|しない|いたしません|できません)|とは限りません/,
+};
+
+const DISCOUNT_TAIL_RE = /^\s*(?:off\b|discount\b|オフ|割引|引)/i;
+
+function extractClauseBefore(text: string, start: number, maxLen: number): string {
+  const rawBefore = text.slice(Math.max(0, start - maxLen), start);
+  let cut = -1;
+  for (const ch of CLAUSE_BREAKS) {
+    const idx = rawBefore.lastIndexOf(ch);
+    if (idx > cut) cut = idx;
+  }
+  return cut >= 0 ? rawBefore.slice(cut + 1) : rawBefore;
+}
+
+function extractClauseAfter(text: string, end: number, maxLen: number): string {
+  const rawAfter = text.slice(end, Math.min(text.length, end + maxLen));
+  let stop = -1;
+  for (const ch of CLAUSE_BREAKS) {
+    const idx = rawAfter.indexOf(ch);
+    if (idx >= 0 && (stop === -1 || idx < stop)) stop = idx;
+  }
+  return stop >= 0 ? rawAfter.slice(0, stop) : rawAfter;
 }
 
 function hasClaimNegation(text: string, start: number, end: number, locale: Locale): boolean {
   const re = NEGATION_RE[locale];
   const maxLen = locale === "en" ? 28 : 8;
-  const rawBefore = text.slice(Math.max(0, start - maxLen), start);
-  const breaks = [".", "!", "?", ";", ",", "。", "！", "？", "；", "，", "、", "\n"];
-  let cut = -1;
-  for (const ch of breaks) {
-    const idx = rawBefore.lastIndexOf(ch);
-    if (idx > cut) cut = idx;
-  }
-  let before = cut >= 0 ? rawBefore.slice(cut + 1) : rawBefore;
+  let before = extractClauseBefore(text, start, maxLen);
   if (locale === "zh") before = before.replace(ZH_NON_NEGATION_IDIOMS_RE, "");
   else if (locale === "en") before = before.replace(EN_NON_NEGATION_IDIOMS_RE, "");
   if (re.test(before)) return true;
 
   if (locale === "ja") {
-    const rawAfter = text.slice(end, Math.min(text.length, end + 14));
-    const stop = rawAfter.search(/[。！？、,\n]/);
-    const after = stop >= 0 ? rawAfter.slice(0, stop) : rawAfter;
+    const after = extractClauseAfter(text, end, 14);
     if (re.test(after)) return true;
   }
+  return false;
+}
+
+function isDisclaimerNegatedNumber(text: string, item: ExtractedClaim, locale: Locale): boolean {
+  if (item.kind !== "percentage") return false;
+  const after = extractClauseAfter(text, item.end, 16);
+  if (DISCOUNT_TAIL_RE.test(after)) return false;
+
+  const re = STRICT_DISCLAIMER_RE[locale];
+  const before = extractClauseBefore(text, item.start, locale === "en" ? 28 : 10);
+  if (re.test(before)) return true;
+  if (locale === "ja" && re.test(after)) return true;
   return false;
 }
 
@@ -420,7 +451,7 @@ export function evaluateClaimGrounding(
   for (const item of numericClaims) {
     if (hasFacts) {
       if (factTokens.has(item.canonical)) continue;
-      if (hasClaimNegation(scanText, item.start, item.end, doc.locale)) continue;
+      if (isDisclaimerNegatedNumber(scanText, item, doc.locale)) continue;
       const key = `num::${item.start}::${item.canonical}`;
       if (seen.has(key)) continue;
       seen.add(key);

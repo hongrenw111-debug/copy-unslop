@@ -8,6 +8,7 @@ import {
   auditCopy,
   compareCopy,
   renderAuditHtml,
+  renderAuditSarif,
   renderDiffHtml,
   renderShowcaseIndexHtml,
 } from "../src/index.js";
@@ -324,4 +325,150 @@ test("Regression #14: Negated numeric disclaimers pass with --facts while positi
     facts: ["售价99元"],
   });
   assert.ok(zhBypass.findings.some((f) => f.id === "claim.ungrounded_number" && f.severity === "block"));
+});
+
+test("Regression #15: Marketing negations across EN/ZH/JA cannot bypass --facts numeric grounding", () => {
+  const facts = ["Official price: $99/month", "官方日常售价159元", "販売価格8,900円"];
+  const attacks: Array<["en" | "zh" | "ja", string]> = [
+    ["en", "No setup fee — save 50% today."],
+    ["en", "No hidden fees: only $9/month."],
+    ["en", "Never pay $99 — pay $9 today."],
+    ["en", "It is not 2x — it is 10x faster."],
+    ["en", "Non-stop 10x performance at $9/month."],
+    ["en", "| No fees | $9/month |"],
+    ["zh", "无需等待立省50%"],
+    ["zh", "无线充电快10倍"],
+    ["zh", "不到19元带回家"],
+    ["zh", "性价比不错只要19元"],
+    ["zh", "非凡体验提速10倍"],
+    ["ja", "今なら4,450円で後悔しません！"],
+    ["ja", "3倍の浸透力で乾燥しません！"],
+    ["ja", "50%オフは嘘ではありません！"],
+    ["ja", "失敗しない10倍速ツール"],
+    ["ja", "98%が満足して手放せません"],
+  ];
+  for (const [locale, text] of attacks) {
+    const r = auditCopy({ text, locale, facts });
+    assert.ok(r.counts.block >= 1, `Expected BLOCK for bypass [${locale}]: ${text}`);
+    assert.equal(r.scores.shippable, false, `Expected HOLD for bypass [${locale}]: ${text}`);
+  }
+});
+
+test("Regression #16-#19: SARIF hardens URIs, source line/col offsets, UTF-16 surrogate safety, and same-line fingerprints", () => {
+  const base = auditCopy({ text: "100% guaranteed results!", locale: "en" });
+  const uriCases: Array<[string, string]> = [
+    ["file:///C:/Users/alice/secret/draft.md", "draft.md"],
+    ["file://corp-fs/share/draft.md", "draft.md"],
+    ["C:Users\\alice\\secret\\draft.md", "draft.md"],
+    ["C:\\", "copy.txt"],
+    ["../../private-client/secret/draft.md", "draft.md"],
+    ["docs/Q4 launch #1 (50% off).md", "docs/Q4%20launch%20%231%20(50%25%20off).md"],
+  ];
+  for (const [rawUri, expectedUri] of uriCases) {
+    const s = JSON.parse(renderAuditSarif(base, { uri: rawUri }));
+    assert.equal(s.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, expectedUri);
+  }
+
+  const fmInput = "---\ntitle: Launch\nauthor: Alice\ndate: 2026-01-01\n---\n# Intro\n\n100% guaranteed results!\n";
+  const fmSarif = JSON.parse(renderAuditSarif(auditCopy({ text: fmInput, locale: "en" }), { uri: "launch.md" }));
+  assert.equal(fmSarif.runs[0].results[0].locations[0].physicalLocation.region.startLine, 8);
+  assert.equal(fmSarif.runs[0].results[0].locations[0].physicalLocation.region.startColumn, 1);
+
+  const wsInput = "\n\n    100% guaranteed results!\n";
+  const wsSarif = JSON.parse(renderAuditSarif(auditCopy({ text: wsInput, locale: "en" }), { uri: "ws.md" }));
+  assert.equal(wsSarif.runs[0].results[0].locations[0].physicalLocation.region.startLine, 3);
+  assert.equal(wsSarif.runs[0].results[0].locations[0].physicalLocation.region.startColumn, 5);
+
+  const zhFixture = fs.readFileSync(path.resolve("examples/02-zh-xhs-skincare/before.md"), "utf8");
+  const zhSarif = JSON.parse(renderAuditSarif(auditCopy({ text: zhFixture, locale: "zh", channel: "social" })));
+  for (const res of zhSarif.runs[0].results) {
+    assert.equal(res.locations[0].physicalLocation.region.snippet.text.isWellFormed(), true);
+  }
+
+  const dupRep = auditCopy({ text: "Get 10x speed and 10x throughput today.", locale: "en", facts: ["2x speed"] });
+  const dupRes = JSON.parse(renderAuditSarif(dupRep, { uri: "draft.md" })).runs[0].results;
+  assert.equal(dupRes.length, 2);
+  assert.notEqual(
+    dupRes[0].partialFingerprints.primaryLocationLineHash,
+    dupRes[1].partialFingerprints.primaryLocationLineHash
+  );
+});
+
+test("Regression #20: compareCopy inherits sourceKind so identical text drafts never falsely resolve", () => {
+  const html = "<p>Clean copy.</p><script>100% guaranteed results!</script>";
+  const diff = compareCopy(
+    { text: html, locale: "en", channel: "landing", sourceKind: "text" },
+    { text: html },
+    "SourceKind Parity"
+  );
+  assert.equal(diff.before.sourceKind, "text");
+  assert.equal(diff.after.sourceKind, "text");
+  assert.equal(diff.before.counts.block, diff.after.counts.block);
+  assert.equal(diff.delta.resolvedCount, 0);
+  assert.equal(diff.after.scores.shippable, false);
+});
+
+test("Regression #21: action.yml handles >1MiB JSON output cleanly and gates SARIF upload on actual file creation", () => {
+  const yml = fs.readFileSync(path.resolve("action.yml"), "utf8");
+  assert.ok(yml.includes("maxBuffer: 32 * 1024 * 1024"));
+  assert.ok(yml.includes("steps.audit.outputs.sarif_generated == 'true'"));
+  assert.ok(yml.includes("!cancelled()"));
+
+  const m = yml.match(/node -e '([\s\S]*?)'\r?\n\r?\n/);
+  assert.ok(m && m[1], "Expected embedded node runner in action.yml");
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "copy-unslop-act-"));
+  try {
+    const bigFile = path.join(tmp, "big.md");
+    const ghOut = path.join(tmp, "gh_output.txt");
+    fs.writeFileSync(
+      bigFile,
+      Array.from({ length: 4000 }, (_, i) => `Line ${i}: Unlock seamless synergy with 100% guaranteed results!`).join("\n"),
+      "utf8"
+    );
+    const bigRun = spawnSync(process.execPath, ["-e", m[1]], {
+      env: {
+        ...process.env,
+        ACTION_PATH: process.cwd(),
+        GITHUB_OUTPUT: ghOut,
+        INPUT_FILE: bigFile,
+        INPUT_LOCALE: "en",
+        INPUT_CHANNEL: "landing",
+        INPUT_FAIL_ON: "block",
+        INPUT_FACTS: "",
+        INPUT_FORBIDDEN: "",
+        INPUT_SARIF_FILE: "",
+        INPUT_HTML_FILE: "",
+      },
+      encoding: "utf8",
+    });
+    assert.equal(bigRun.status, 1, bigRun.stderr);
+    assert.ok(!bigRun.stderr.includes("SyntaxError"), bigRun.stderr);
+    const outText = fs.readFileSync(ghOut, "utf8");
+    assert.ok(outText.includes("shippable=false"));
+    assert.ok(outText.includes("sarif_generated=false"));
+
+    const missingSarif = path.join(tmp, "never-created.sarif");
+    const ghOut2 = path.join(tmp, "gh_output2.txt");
+    const errRun = spawnSync(process.execPath, ["-e", m[1]], {
+      env: {
+        ...process.env,
+        ACTION_PATH: process.cwd(),
+        GITHUB_OUTPUT: ghOut2,
+        INPUT_FILE: path.join(tmp, "missing.md"),
+        INPUT_LOCALE: "en",
+        INPUT_CHANNEL: "landing",
+        INPUT_FAIL_ON: "block",
+        INPUT_FACTS: "",
+        INPUT_FORBIDDEN: "",
+        INPUT_SARIF_FILE: missingSarif,
+        INPUT_HTML_FILE: "",
+      },
+      encoding: "utf8",
+    });
+    assert.equal(errRun.status, 2);
+    assert.ok(fs.readFileSync(ghOut2, "utf8").includes("sarif_generated=false"));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

@@ -731,7 +731,7 @@ footer {
     } else {
       const diff = engine.compareCopy(
         Object.assign({ text: els.inputBefore.value, label: "before.md" }, common),
-        { text: els.inputAfter.value, label: "after.md" },
+        { text: els.inputAfter.value, label: "after.md", sourceKind: common.sourceKind },
         "Playground Diff"
       );
       const dt = performance.now() - t0;
@@ -892,7 +892,8 @@ footer {
       "--channel " + els.channel.value,
     ];
     if (els.inputFacts.value.trim()) parts.push("--facts facts.txt");
-    if (els.forbidden.value.trim()) parts.push('--forbidden "' + els.forbidden.value.trim().replace(/"/g, "") + '"');
+    const safeForbidden = els.forbidden.value.replace(/[\r\n]+/g, " ").trim();
+    if (safeForbidden) parts.push("--forbidden='" + safeForbidden.replace(/'/g, "'\\''") + "'");
     const cmd = parts.join(" ");
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(cmd).then(function () { setStatus("Copied CLI command: " + cmd); });

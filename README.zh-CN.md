@@ -17,7 +17,14 @@
 | [Lumina Mini 日本美颜器商品页](examples/rendered/03-ja-ec-beauty.html) | `ja` / `ecommerce` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `11 -> 0` | `22` |
 | [CronDiff Show HN 发布帖](examples/rendered/04-en-hn-launch.html) | `en` / `launch` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `7 -> 0` | `28` |
 
-直接用浏览器打开 [`examples/rendered/index.html`](examples/rendered/index.html)，或在线访问 **[交互红线演示站](https://hongrenw111-debug.github.io/copy-unslop/)** 体验全部 4 份前后对比报告。
+直接用浏览器打开 [`examples/rendered/index.html`](examples/rendered/index.html)，或在线访问 **[交互红线演示站](https://hongrenw111-debug.github.io/copy-unslop/)** 与 **[零依赖实时浏览器 Playground](https://hongrenw111-debug.github.io/copy-unslop/playground.html)**（100% 本地浏览器运行，支持粘贴自定义中英日文案、改写对比与一键导出 SARIF 2.1.0）。
+
+## 36 样本三语基准实测
+
+运行 `npm run bench` 可在 [`bench/corpus.json`](bench/corpus.json)（中/英/日各 6 条高危违规正例 + 6 条边界防误杀负例）上复现：
+
+- **精确率 / 召回率 / F1**：`100%` / `100%` / `100%`（误报率 `0%`，语种自动识别率 `100%`）
+- **单篇耗时（360 次采样）**：`p50 = 0.043ms`，`p95 = 0.104ms`，`p99 = 0.253ms`
 
 ## 四层纯函数检查能力
 
@@ -44,12 +51,13 @@ node dist/src/cli.js audit examples/02-zh-xhs-skincare/before.md \
   --facts examples/02-zh-xhs-skincare/facts.txt \
   --channel social
 
-# 输出单文件交互式前后对比 HTML
+# 输出单文件交互式前后对比 HTML 或 SARIF 2.1.0（对接 GitHub Code Scanning / 仓库内 action.yml）
 node dist/src/cli.js diff \
   examples/02-zh-xhs-skincare/before.md \
   examples/02-zh-xhs-skincare/after.md \
   --facts examples/02-zh-xhs-skincare/facts.txt \
-  --html out/xhs-redline.html
+  --html out/xhs-redline.html \
+  --sarif out/xhs.sarif
 ```
 
 ## 诚实边界

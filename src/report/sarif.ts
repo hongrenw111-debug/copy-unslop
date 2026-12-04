@@ -18,20 +18,34 @@ function sanitizeArtifactUri(raw?: string): string {
   const trimmed = raw.trim();
   if (!trimmed || trimmed === "-") return "stdin";
   const posix = trimmed.replace(/\\/g, "/");
-  if (/^[A-Za-z]:\//.test(posix) || posix.startsWith("/") || posix.startsWith("//")) {
-    const parts = posix.split("/").filter(Boolean);
-    return parts[parts.length - 1] ?? "copy.txt";
-  }
+
+  const hasScheme = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(posix);
+  const hasDrive = /^[A-Za-z]:/.test(posix);
+  const isAbs = hasScheme || hasDrive || posix.startsWith("/") || posix.startsWith("//");
+
   const stack: string[] = [];
+  let escapedRoot = false;
   for (const seg of posix.split("/")) {
     if (!seg || seg === ".") continue;
     if (seg === "..") {
       if (stack.length > 0) stack.pop();
+      else escapedRoot = true;
       continue;
     }
     stack.push(seg);
   }
-  return stack.length > 0 ? stack.join("/") : "copy.txt";
+
+  let kept: string[];
+  if (isAbs || escapedRoot) {
+    const cleanLeaf = [...stack]
+      .reverse()
+      .find((seg) => !seg.includes(":") && seg !== "." && seg !== "..");
+    kept = cleanLeaf ? [cleanLeaf] : ["copy.txt"];
+  } else {
+    kept = stack.length > 0 ? stack : ["copy.txt"];
+  }
+
+  return kept.map((seg) => encodeURIComponent(seg)).join("/");
 }
 
 function computeLineStarts(text: string): number[] {
@@ -106,11 +120,19 @@ export function renderAuditSarif(report: AuditReport, options: SarifOptions = {}
       },
     }));
 
+  const lineOffset = report.sourceLineOffset ?? 0;
+  const colOffset = report.firstLineColOffset ?? 0;
+
   const results = report.findings.map((f) => {
-    const startPos = offsetToLineCol(lineStarts, f.start, textLen);
+    const rawStart = offsetToLineCol(lineStarts, f.start, textLen);
     const endOffset = Math.max(f.end, Math.min(textLen, f.start + 1));
-    const endPos = offsetToLineCol(lineStarts, endOffset, textLen);
-    const fingerprint = fnv1aHex(`${uri}|${f.id}|${startPos.line}|${f.matched}`);
+    const rawEnd = offsetToLineCol(lineStarts, endOffset, textLen);
+
+    const startLine = rawStart.line + lineOffset;
+    const startColumn = rawStart.line === 1 ? rawStart.column + colOffset : rawStart.column;
+    const endLine = rawEnd.line + lineOffset;
+    const endColumn = rawEnd.line === 1 ? rawEnd.column + colOffset : rawEnd.column;
+    const fingerprint = fnv1aHex(`${uri}|${f.id}|${startLine}:${startColumn}|${f.matched}`);
 
     return {
       ruleId: f.id,
@@ -121,10 +143,10 @@ export function renderAuditSarif(report: AuditReport, options: SarifOptions = {}
           physicalLocation: {
             artifactLocation: { uri },
             region: {
-              startLine: startPos.line,
-              startColumn: startPos.column,
-              endLine: endPos.line,
-              endColumn: endPos.column,
+              startLine,
+              startColumn,
+              endLine,
+              endColumn,
               snippet: { text: f.excerpt },
             },
           },

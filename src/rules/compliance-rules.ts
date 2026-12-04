@@ -1,4 +1,5 @@
 import {
+  buildSafeExcerpt,
   foldFullWidthAscii,
   maskMarkdownNonProse,
   type Channel,
@@ -281,10 +282,7 @@ function lineOf(lineStarts: readonly number[], offset: number): number {
 }
 
 function buildExcerptLocal(text: string, start: number, end: number): string {
-  const from = Math.max(0, start - 28);
-  const to = Math.min(text.length, end + 28);
-  const snippet = text.slice(from, to).replace(/\s+/g, " ").trim();
-  return `${from > 0 ? "..." : ""}${snippet}${to < text.length ? "..." : ""}`;
+  return buildSafeExcerpt(text, start, end, 28);
 }
 
 function extractCurrentClauseBefore(text: string, start: number, maxLen: number): string {

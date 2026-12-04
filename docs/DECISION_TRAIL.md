@@ -34,3 +34,18 @@ An independent adversarial subagent probed the compiled CLI, library API, MCP st
 10. Enforced strict CLI flag validation, case-insensitive `.json` facts detection, non-string JSON facts rejection, and explicit boolean `=false` handling.
 11. Fixed MCP JSON-RPC `-32600 Invalid Request` handling for `null`/`[]`/missing `method`, strict argument validation, and added `forbidden` to `copy_unslop_render_html`.
 12. Sanitized `javascript:` URIs in `renderShowcaseIndexHtml`, rendered legal basis tags in `#inspector-toast`, and removed the stale empty-state banner on regressions.
+
+## v2 Expansion & Second Adversarial Interrogate Pass (2026-12-04)
+
+Added zero-dependency SARIF 2.1.0 output (`src/report/sarif.ts`), CLI `--sarif` / `--format` options, a composite GitHub Action (`action.yml`), an interactive browser Playground (`scripts/build-playground.mjs` emitting an isolated IIFE bundle verified in both Node VM and headless Chromium), and a 36-case EN/ZH/JA labeled benchmark (`bench/corpus.json` + `scripts/run-bench.mjs`).
+
+The initial benchmark exposed a 16.67% false-positive rate on negated `100%` disclaimers under `--facts`. A second independent adversarial `interrogate` subagent then attacked the compiled v2 artifacts and produced 8 command-verified findings. All 8 were fixed at the root cause and locked in `tests/interrogate-regression.test.ts` and `tests/playground.test.ts` (30/30 tests green; 36/36 benchmark 100% P/R, 0% FPR):
+
+1. Replaced broad `hasClaimNegation` under `--facts` with strict `isDisclaimerNegatedNumber` (percentage-only explicit disclaimer verbs + `:`, `：`, `—`, `|` clause breaks), blocking all 16 EN/ZH/JA marketing negation bypasses while keeping legitimate disclaimers clean.
+2. Hardened SARIF `sanitizeArtifactUri` against `file://` schemes, Windows drive-relative paths (`C:dir\file`), bare drives, and root-escaping `../`, plus RFC 3986 percent-encoding per path segment.
+3. Tracked YAML frontmatter and leading whitespace line/column offsets in `normalizeInput` so SARIF `region` coordinates match exact raw source file lines and columns.
+4. Consolidated snippet slicing into UTF-16 surrogate-safe `buildSafeExcerpt` in `src/domain/types.ts`, eliminating ill-formed lone surrogates in emoji-heavy SARIF snippets.
+5. Included start column in SARIF `partialFingerprints.primaryLocationLineHash` to prevent same-line duplicate collisions.
+6. Switched Playground `Copy CLI` `--forbidden` emission to single-quoted `--forbidden='...'` to prevent shell injection (`$(...)`, `$VAR`) and `--`-prefixed argument parse errors.
+7. Propagated `beforeInput.sourceKind` in `compareCopy` and Playground Diff mode so identical drafts never falsely resolve.
+8. Raised `action.yml` `maxBuffer` to 32 MiB with explicit `res.error` handling and gated SARIF upload on `!cancelled()` and actual `sarif_generated == 'true'`.

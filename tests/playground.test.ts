@@ -90,6 +90,17 @@ test("Browser playground bundle runs in an isolated no-Node VM with exact engine
       JSON.parse(JSON.stringify(browserDiff)),
       JSON.parse(JSON.stringify(nodeDiff))
     );
+
+    assert.ok(
+      htmlSource.includes(`parts.push("--forbidden='" + safeForbidden.replace(/'/g, "'\\\\''") + "'")`),
+      "Copy CLI must single-quote --forbidden=... to prevent shell expansion and flag-prefix errors"
+    );
+    const dashForbiddenRun = spawnSync(
+      process.execPath,
+      [path.resolve("dist/src/cli.js"), "audit", "-", "--forbidden=--foo"],
+      { input: "Clean release notes.", encoding: "utf8" }
+    );
+    assert.equal(dashForbiddenRun.status, 0);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

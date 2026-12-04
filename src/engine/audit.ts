@@ -110,6 +110,8 @@ export function auditCopy(input: CopyInput): AuditReport {
     },
     findings,
     normalizedText: doc.text,
+    sourceLineOffset: doc.sourceLineOffset ?? 0,
+    firstLineColOffset: doc.firstLineColOffset ?? 0,
     facts,
   };
 }

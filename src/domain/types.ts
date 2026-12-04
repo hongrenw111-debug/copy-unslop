@@ -24,6 +24,8 @@ export interface NormalizedDocument {
   readonly channel: Channel;
   readonly sourceKind: SourceKind;
   readonly lineStarts: readonly number[];
+  readonly sourceLineOffset?: number;
+  readonly firstLineColOffset?: number;
   readonly stats: {
     readonly chars: number;
     readonly words: number;
@@ -82,6 +84,8 @@ export interface AuditReport {
   readonly counts: AuditCounts;
   readonly findings: readonly Finding[];
   readonly normalizedText: string;
+  readonly sourceLineOffset?: number;
+  readonly firstLineColOffset?: number;
   readonly facts: readonly string[];
 }
 
@@ -155,4 +159,23 @@ export function maskMarkdownNonProse(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, preserveNewlines)
     .replace(/`[^`\n]+`/g, preserveNewlines);
+}
+
+/**
+ * Slice an excerpt around [start, end) without splitting UTF-16 surrogate pairs.
+ */
+export function buildSafeExcerpt(text: string, start: number, end: number, radius = 28): string {
+  let from = Math.max(0, start - radius);
+  let to = Math.min(text.length, end + radius);
+  if (from > 0 && from < text.length) {
+    const code = text.charCodeAt(from);
+    if (code >= 0xdc00 && code <= 0xdfff) from += 1;
+  }
+  if (to > 0 && to < text.length) {
+    const code = text.charCodeAt(to - 1);
+    if (code >= 0xd800 && code <= 0xdbff) to -= 1;
+  }
+  if (to < from) to = from;
+  const snippet = text.slice(from, to).replace(/\s+/g, " ").trim();
+  return `${from > 0 ? "..." : ""}${snippet}${to < text.length ? "..." : ""}`;
 }

@@ -15,7 +15,7 @@
 | [Lumina Mini 美顔器 EC ページ](examples/rendered/03-ja-ec-beauty.html) | `ja` / `ecommerce` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `11 -> 0` | `22` |
 | [CronDiff Show HN 投稿](examples/rendered/04-en-hn-launch.html) | `en` / `launch` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `7 -> 0` | `28` |
 
-[オンライン対話型ショーケース](https://hongrenw111-debug.github.io/copy-unslop/) でもブラウザから直接体験できます。
+[オンライン対話型ショーケース](https://hongrenw111-debug.github.io/copy-unslop/) および **[ブラウザ完結ライブ Playground](https://hongrenw111-debug.github.io/copy-unslop/playground.html)**（外部 CDN ゼロ・API キー不要・SARIF 2.1.0 出力対応）で直接体験できます。36 件の英中日ベンチマーク（`npm run bench`）で Precision 100% / Recall 100% / FPR 0% / p50=0.043ms を確認済みです。
 
 ## 日本語 EC・LP 向けチェック項目
 
