@@ -35,7 +35,7 @@
     "prepare": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check:boundaries": "node scripts/check-boundaries.mjs",
-    "test": "node --test dist/tests/*.test.js",
+    "test": "node --test dist/tests",
     "showcase": "node dist/src/cli.js showcase --out examples/rendered",
     "check": "npm run typecheck && npm run check:boundaries && npm run build && npm run test"
   },
