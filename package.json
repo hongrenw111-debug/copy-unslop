@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Deterministic AI-slop, claim-grounding, and tri-market ad-law linter (EN/ZH/JA) with Before/After interactive HTML redline diffs, MCP server, and Agent Skill.",
   "type": "module",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "https://github.com/hongrenw111-debug/copy-unslop"

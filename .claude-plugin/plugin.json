@@ -6,7 +6,7 @@
     "name": "hongrenw111-debug",
     "url": "https://github.com/hongrenw111-debug"
   },
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "AGPL-3.0-only",
   "skills": "./skills/",
   "mcpServers": "./mcp_config.json"
 }

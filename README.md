@@ -17,7 +17,7 @@ Generated directly from `examples/` via `npm run showcase`:
 | [Lumina Mini Beauty Device](examples/rendered/03-ja-ec-beauty.html) | `ja` / `ecommerce` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `11 -> 0` | `22` |
 | [CronDiff Show HN Post](examples/rendered/04-en-hn-launch.html) | `en` / `launch` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `7 -> 0` | `28` |
 
-Open [`examples/rendered/index.html`](examples/rendered/index.html) locally in any browser (zero build step, zero external CDN).
+Open [`examples/rendered/index.html`](examples/rendered/index.html) locally in any browser, or explore the **[Live Interactive Showcase](https://hongrenw111-debug.github.io/copy-unslop/)** (zero build step, zero external CDN).
 
 ## What It Checks (0-LLM Pure Engine)
 
@@ -102,4 +102,4 @@ Run `npm run check` to execute TypeScript strict checking, import boundary + pri
 
 ## License
 
-`PolyForm-Noncommercial-1.0.0` (see [LICENSE](LICENSE)). Free for personal study, research, and noncommercial use. Any commercial use, commercial product integration, SaaS hosting, or paid redistribution requires prior written permission from the author (`hongrenw111@gmail.com`).
+Licensed under **GNU AGPL-3.0** (see [LICENSE](LICENSE)). Free to use, study, modify, and self-host under AGPL-3.0 terms (including copyleft source disclosure for network/SaaS services). For closed-source commercial embedding or proprietary SaaS licensing without AGPL-3.0 copyleft obligations, contact `hongrenw111@gmail.com` for a commercial dual license.

@@ -16,7 +16,7 @@ Build `copy-unslop`, a lean, zero-runtime-dependency deterministic AI-slop, clai
 1. **Zero runtime dependencies**: Eliminates install friction and supply-chain noise for `npx` and local Skill usage. Stdio MCP server implements JSON-RPC 2.0 directly.
 2. **One unified `Finding` model across four dimensions**: `slop`, `claim`, `compliance`, `structure` share identical offset, line, severity, reason, and suggestion shapes so CLI, JSON, MCP, and HTML redline rendering need zero translation layers.
 3. **Facts-whitelist mode vs zero-config mode**: When `--facts` is supplied, ungrounded numbers and authority endorsements are `block` errors; without `--facts`, high-risk stats and authority badges are flagged as `warn` so zero-config audits still expose unverified claims.
-4. **License**: Defaults to `PolyForm-Noncommercial-1.0.0` per workspace policy; reversible in one commit before public push if the owner opts for AGPL-3.0 or MIT.
+4. **License**: Switched from initial `PolyForm-Noncommercial-1.0.0` default to **GNU AGPL-3.0** with commercial dual-licensing option upon explicit owner authorization (`2026-12-04`).
 
 ## Adversarial Interrogate Hardening (2026-12-04)
 

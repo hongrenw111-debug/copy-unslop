@@ -15,6 +15,8 @@
 | [Lumina Mini 美顔器 EC ページ](examples/rendered/03-ja-ec-beauty.html) | `ja` / `ecommerce` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `11 -> 0` | `22` |
 | [CronDiff Show HN 投稿](examples/rendered/04-en-hn-launch.html) | `en` / `launch` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `7 -> 0` | `28` |
 
+[オンライン対話型ショーケース](https://hongrenw111-debug.github.io/copy-unslop/) でもブラウザから直接体験できます。
+
 ## 日本語 EC・LP 向けチェック項目
 
 - **AI 翻訳調の検出（`slop.ja.*`）**：`革新的なソリューション`、`シームレスな体験`、`〜だけでなく、〜も`、`現代の忙しい〜` などの定型表現を検出します。
@@ -44,4 +46,4 @@ node dist/src/cli.js diff \
 
 ## ライセンス
 
-`PolyForm-Noncommercial-1.0.0`（[LICENSE](LICENSE)）。個人利用・研究・非商用利用は無料です。商用製品への組み込み、SaaS 提供、有料再配布などの商用利用には、事前に作者（`hongrenw111@gmail.com`）の書面許諾が必要です。
+**GNU AGPL-3.0**（[LICENSE](LICENSE)）。AGPL-3.0 の条件のもとで自由に利用・改変・セルフホスト可能です（ネットワーク経由の SaaS 提供時は改変ソースの開示義務があります）。AGPL-3.0 のコピーレフト義務を伴わないクローズド商用組み込み・商用デュアルライセンスについては作者（`hongrenw111@gmail.com`）までお問い合わせください。

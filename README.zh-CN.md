@@ -17,7 +17,7 @@
 | [Lumina Mini 日本美颜器商品页](examples/rendered/03-ja-ec-beauty.html) | `ja` / `ecommerce` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `11 -> 0` | `22` |
 | [CronDiff Show HN 发布帖](examples/rendered/04-en-hn-launch.html) | `en` / `launch` | `0 -> 100` | `100 -> 0` | `0 -> 100` | `7 -> 0` | `28` |
 
-直接用浏览器打开 [`examples/rendered/index.html`](examples/rendered/index.html) 即可离线体验全部 4 份交互红线对比。
+直接用浏览器打开 [`examples/rendered/index.html`](examples/rendered/index.html)，或在线访问 **[交互红线演示站](https://hongrenw111-debug.github.io/copy-unslop/)** 体验全部 4 份前后对比报告。
 
 ## 四层纯函数检查能力
 
@@ -59,4 +59,4 @@ node dist/src/cli.js diff \
 
 ## 许可协议
 
-本项目采用 `PolyForm-Noncommercial-1.0.0`（见 [LICENSE](LICENSE)）。个人学习、科研与非商业用途免费；任何商业化用途（含商业产品集成、SaaS 托管、付费应用或 Skill 市场上架转售等）必须事先取得作者书面商业许可（`hongrenw111@gmail.com`）。
+本项目采用 **GNU AGPL-3.0** 开源许可（见 [LICENSE](LICENSE)）。遵循 AGPL-3.0 条款可免费使用、修改与自托管（对外提供网络或 SaaS 服务须按 AGPL-3.0 开源对应修改源码）。如需闭源商业集成或免除 AGPL-3.0 传染性条款的商业双许可授权，请联系作者（`hongrenw111@gmail.com`）。
