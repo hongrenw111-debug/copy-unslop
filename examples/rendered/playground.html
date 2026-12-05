@@ -546,40 +546,95 @@ footer {
     if (c) c.classList.add("selected");
   }
 
+  function snapStart(text, pos) {
+    if (pos > 0 && pos < text.length) {
+      const code = text.charCodeAt(pos);
+      if (code >= 0xdc00 && code <= 0xdfff) {
+        const prev = text.charCodeAt(pos - 1);
+        if (prev >= 0xd800 && prev <= 0xdbff) return pos - 1;
+      }
+    }
+    return pos;
+  }
+
+  function snapEnd(text, pos) {
+    if (pos > 0 && pos < text.length) {
+      const code = text.charCodeAt(pos - 1);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        const next = text.charCodeAt(pos);
+        if (next >= 0xdc00 && next <= 0xdfff) return pos + 1;
+      }
+    }
+    return pos;
+  }
+
   function renderRedline(report) {
     clearNode(els.redlineView);
     const text = report.normalizedText || "";
     const sevOrder = { block: 0, warn: 1, info: 2 };
-    const candidates = report.findings
-      .map(function (f, idx) { return { f: f, idx: idx }; })
-      .filter(function (x) { return x.f.end > x.f.start && x.f.start >= 0 && x.f.end <= text.length; })
-      .sort(function (a, b) {
-        const sd = sevOrder[a.f.severity] - sevOrder[b.f.severity];
-        if (sd !== 0) return sd;
-        if (a.f.start !== b.f.start) return a.f.start - b.f.start;
-        return (b.f.end - b.f.start) - (a.f.end - a.f.start);
-      });
+    const snapped = report.findings
+      .map(function (f, idx) {
+        return { f: f, idx: idx, start: snapStart(text, f.start), end: snapEnd(text, f.end) };
+      })
+      .filter(function (x) { return x.end > x.start && x.start >= 0 && x.end <= text.length; });
 
-    const chosen = [];
-    for (const item of candidates) {
-      const overlaps = chosen.some(function (k) {
-        return item.f.start < k.f.end && item.f.end > k.f.start;
-      });
-      if (!overlaps) chosen.push(item);
+    const byTier = [[], [], []];
+    for (const item of snapped) {
+      byTier[sevOrder[item.f.severity]].push(item);
     }
-    chosen.sort(function (a, b) { return a.f.start - b.f.start; });
+    for (const tier of byTier) {
+      tier.sort(function (a, b) {
+        if (a.start !== b.start) return a.start - b.start;
+        return (b.end - b.start) - (a.end - a.start);
+      });
+    }
 
+    let chosen = [];
+    for (const tier of byTier) {
+      if (tier.length === 0) continue;
+      const tierAccepted = [];
+      let aIdx = 0;
+      let prevTierEnd = -1;
+      for (const item of tier) {
+        if (item.start < prevTierEnd) continue;
+        while (aIdx < chosen.length && chosen[aIdx].end <= item.start) {
+          aIdx += 1;
+        }
+        if (aIdx < chosen.length && chosen[aIdx].start < item.end) continue;
+        tierAccepted.push(item);
+        prevTierEnd = item.end;
+      }
+      if (chosen.length === 0) {
+        chosen = tierAccepted;
+      } else if (tierAccepted.length > 0) {
+        const merged = [];
+        let i = 0;
+        let j = 0;
+        while (i < chosen.length && j < tierAccepted.length) {
+          if (chosen[i].start <= tierAccepted[j].start) {
+            merged.push(chosen[i++]);
+          } else {
+            merged.push(tierAccepted[j++]);
+          }
+        }
+        while (i < chosen.length) merged.push(chosen[i++]);
+        while (j < tierAccepted.length) merged.push(tierAccepted[j++]);
+        chosen = merged;
+      }
+    }
+
+    const frag = document.createDocumentFragment();
     let cursor = 0;
     for (const item of chosen) {
-      if (item.f.start > cursor) {
-        els.redlineView.appendChild(document.createTextNode(text.slice(cursor, item.f.start)));
+      if (item.start > cursor) {
+        frag.appendChild(document.createTextNode(text.slice(cursor, item.start)));
       }
       const mark = document.createElement("mark");
       mark.className = "hl hl-" + item.f.severity;
       mark.dataset.idx = String(item.idx);
       mark.tabIndex = 0;
       mark.title = "[" + item.f.severity.toUpperCase() + "] " + item.f.id + ": " + item.f.reason;
-      mark.textContent = text.slice(item.f.start, item.f.end);
+      mark.textContent = text.slice(item.start, item.end);
       mark.addEventListener("click", function () { selectFinding(item.idx, report); });
       mark.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter" || ev.key === " ") {
@@ -587,12 +642,13 @@ footer {
           selectFinding(item.idx, report);
         }
       });
-      els.redlineView.appendChild(mark);
-      cursor = item.f.end;
+      frag.appendChild(mark);
+      cursor = item.end;
     }
     if (cursor < text.length) {
-      els.redlineView.appendChild(document.createTextNode(text.slice(cursor)));
+      frag.appendChild(document.createTextNode(text.slice(cursor)));
     }
+    els.redlineView.appendChild(frag);
   }
 
   function renderFindings(report) {

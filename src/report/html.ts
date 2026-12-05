@@ -26,45 +26,105 @@ function sanitizeHref(raw: string): string {
   return trimmed;
 }
 
+function snapStart(text: string, pos: number): number {
+  if (pos > 0 && pos < text.length) {
+    const code = text.charCodeAt(pos);
+    if (code >= 0xdc00 && code <= 0xdfff) {
+      const prev = text.charCodeAt(pos - 1);
+      if (prev >= 0xd800 && prev <= 0xdbff) return pos - 1;
+    }
+  }
+  return pos;
+}
+
+function snapEnd(text: string, pos: number): number {
+  if (pos > 0 && pos < text.length) {
+    const code = text.charCodeAt(pos - 1);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(pos);
+      if (next >= 0xdc00 && next <= 0xdfff) return pos + 1;
+    }
+  }
+  return pos;
+}
+
 function renderHighlightedText(text: string, findings: readonly Finding[], sidePrefix: string): string {
   if (!text) return '<span class="muted">(empty)</span>';
 
   const rank = (s: Finding["severity"]) => (s === "block" ? 0 : s === "warn" ? 1 : 2);
   // Select non-overlapping spans strictly by severity priority first (BLOCK > WARN > INFO)
-  const prioritized = findings
-    .map((f, idx) => ({ f, idx }))
-    .filter(({ f }) => f.start >= 0 && f.end > f.start && f.end <= text.length)
-    .sort((a, b) => {
-      if (rank(a.f.severity) !== rank(b.f.severity)) return rank(a.f.severity) - rank(b.f.severity);
-      if (a.f.start !== b.f.start) return a.f.start - b.f.start;
-      return (b.f.end - b.f.start) - (a.f.end - a.f.start);
-    });
+  const snapped = findings
+    .map((f, idx) => {
+      const start = snapStart(text, f.start);
+      const end = snapEnd(text, f.end);
+      return { f, idx, start, end };
+    })
+    .filter(({ start, end }) => start >= 0 && end > start && end <= text.length);
 
-  const accepted: Array<{ f: Finding; idx: number }> = [];
-  for (const item of prioritized) {
-    const overlaps = accepted.some((a) => item.f.start < a.f.end && item.f.end > a.f.start);
-    if (overlaps) continue;
-    accepted.push(item);
+  const byTier: [typeof snapped, typeof snapped, typeof snapped] = [[], [], []];
+  for (const item of snapped) {
+    byTier[rank(item.f.severity)]!.push(item);
   }
-  accepted.sort((a, b) => a.f.start - b.f.start);
+  for (const tier of byTier) {
+    tier.sort((a, b) => {
+      if (a.start !== b.start) return a.start - b.start;
+      return (b.end - b.start) - (a.end - a.start);
+    });
+  }
 
-  let html = "";
+  let accepted: Array<{ f: Finding; idx: number; start: number; end: number }> = [];
+  for (const tier of byTier) {
+    if (tier.length === 0) continue;
+    const tierAccepted: Array<{ f: Finding; idx: number; start: number; end: number }> = [];
+    let aIdx = 0;
+    let prevTierEnd = -1;
+    for (const item of tier) {
+      if (item.start < prevTierEnd) continue;
+      while (aIdx < accepted.length && accepted[aIdx]!.end <= item.start) {
+        aIdx += 1;
+      }
+      if (aIdx < accepted.length && accepted[aIdx]!.start < item.end) continue;
+      tierAccepted.push(item);
+      prevTierEnd = item.end;
+    }
+    if (accepted.length === 0) {
+      accepted = tierAccepted;
+    } else if (tierAccepted.length > 0) {
+      const merged: Array<{ f: Finding; idx: number; start: number; end: number }> = [];
+      let i = 0;
+      let j = 0;
+      while (i < accepted.length && j < tierAccepted.length) {
+        if (accepted[i]!.start <= tierAccepted[j]!.start) {
+          merged.push(accepted[i++]!);
+        } else {
+          merged.push(tierAccepted[j++]!);
+        }
+      }
+      while (i < accepted.length) merged.push(accepted[i++]!);
+      while (j < tierAccepted.length) merged.push(tierAccepted[j++]!);
+      accepted = merged;
+    }
+  }
+
+  const parts: string[] = [];
   let pos = 0;
-  for (const { f, idx } of accepted) {
-    if (f.start > pos) {
-      html += esc(text.slice(pos, f.start));
+  for (const { f, idx, start, end } of accepted) {
+    if (start > pos) {
+      parts.push(esc(text.slice(pos, start)));
     }
     const cls = `hl hl-${f.severity}`;
     const tip = `${f.id} (${f.severity.toUpperCase()}) · ${f.reason}`;
-    html += `<mark class="${cls}" tabindex="0" data-finding="${sidePrefix}-${idx}" title="${esc(tip)}">${esc(
-      text.slice(f.start, f.end)
-    )}</mark>`;
-    pos = f.end;
+    parts.push(
+      `<mark class="${cls}" tabindex="0" data-finding="${sidePrefix}-${idx}" title="${esc(tip)}">${esc(
+        text.slice(start, end)
+      )}</mark>`
+    );
+    pos = end;
   }
   if (pos < text.length) {
-    html += esc(text.slice(pos));
+    parts.push(esc(text.slice(pos)));
   }
-  return html;
+  return parts.join("");
 }
 
 function renderFindingCards(findings: readonly Finding[], sidePrefix: string, sideLabel?: string): string {

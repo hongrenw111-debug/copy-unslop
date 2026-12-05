@@ -33,11 +33,153 @@ function foldFullWidthAscii(text) {
         return ch;
     });
 }
+function maskInlineCodeSpansInLine(line) {
+    if (!line.includes("`"))
+        return line;
+    const runs = [];
+    const lastStartByLen = new Map();
+    let i = 0;
+    while (i < line.length) {
+        if (line.charCodeAt(i) === 96) {
+            const start = i;
+            while (i < line.length && line.charCodeAt(i) === 96)
+                i += 1;
+            const len = i - start;
+            runs.push({ start, len });
+            lastStartByLen.set(len, start);
+        }
+        else {
+            i += 1;
+        }
+    }
+    if (runs.length < 2)
+        return line;
+    const out = [];
+    let cursor = 0;
+    let rIdx = 0;
+    while (rIdx < runs.length) {
+        const open = runs[rIdx];
+        if ((lastStartByLen.get(open.len) ?? -1) <= open.start) {
+            rIdx += 1;
+            continue;
+        }
+        let matchIdx = -1;
+        for (let j = rIdx + 1; j < runs.length; j += 1) {
+            if (runs[j].len === open.len) {
+                matchIdx = j;
+                break;
+            }
+        }
+        if (matchIdx === -1) {
+            rIdx += 1;
+            continue;
+        }
+        const close = runs[matchIdx];
+        const end = close.start + close.len;
+        if (open.start > cursor)
+            out.push(line.slice(cursor, open.start));
+        out.push(" ".repeat(end - open.start));
+        cursor = end;
+        rIdx = matchIdx + 1;
+    }
+    if (cursor === 0)
+        return line;
+    if (cursor < line.length)
+        out.push(line.slice(cursor));
+    return out.join("");
+}
 function maskMarkdownNonProse(text) {
-    const preserveNewlines = (m) => m.replace(/[^\n]/g, " ");
-    return text
-        .replace(/```[\s\S]*?```/g, preserveNewlines)
-        .replace(/`[^`\n]+`/g, preserveNewlines);
+    if (!text.includes("`"))
+        return text;
+    const fences = [];
+    let pos = 0;
+    while (pos <= text.length) {
+        const nl = text.indexOf("\n", pos);
+        const lineEnd = nl === -1 ? text.length : nl;
+        let p = pos;
+        while (p < lineEnd && (text.charCodeAt(p) === 32 || text.charCodeAt(p) === 9))
+            p += 1;
+        if (p < lineEnd && text.charCodeAt(p) === 96) {
+            const tickStart = p;
+            while (p < lineEnd && text.charCodeAt(p) === 96)
+                p += 1;
+            const len = p - tickStart;
+            if (len >= 3) {
+                let restOnlyWs = true;
+                let restHasTick = false;
+                for (let k = p; k < lineEnd; k += 1) {
+                    const c = text.charCodeAt(k);
+                    if (c === 96) {
+                        restHasTick = true;
+                        restOnlyWs = false;
+                        break;
+                    }
+                    if (c !== 32 && c !== 9)
+                        restOnlyWs = false;
+                }
+                if (!restHasTick) {
+                    fences.push({ lineStart: pos, lineEnd, len, isClosing: restOnlyWs });
+                }
+            }
+        }
+        if (nl === -1)
+            break;
+        pos = nl + 1;
+    }
+    const fenceRanges = [];
+    if (fences.length >= 2) {
+        const maxCloseAfter = new Array(fences.length).fill(0);
+        for (let i = fences.length - 2; i >= 0; i -= 1) {
+            const next = fences[i + 1];
+            maxCloseAfter[i] = Math.max(maxCloseAfter[i + 1], next.isClosing ? next.len : 0);
+        }
+        let i = 0;
+        while (i < fences.length) {
+            const open = fences[i];
+            if (maxCloseAfter[i] < open.len) {
+                i += 1;
+                continue;
+            }
+            let closeIdx = -1;
+            for (let j = i + 1; j < fences.length; j += 1) {
+                if (fences[j].isClosing && fences[j].len >= open.len) {
+                    closeIdx = j;
+                    break;
+                }
+            }
+            if (closeIdx === -1) {
+                i += 1;
+                continue;
+            }
+            fenceRanges.push({ start: open.lineStart, end: fences[closeIdx].lineEnd });
+            i = closeIdx + 1;
+        }
+    }
+    const maskPlainChunk = (chunk) => {
+        if (!chunk.includes("`"))
+            return chunk;
+        const lines = chunk.split("\n");
+        for (let li = 0; li < lines.length; li += 1) {
+            lines[li] = maskInlineCodeSpansInLine(lines[li]);
+        }
+        return lines.join("\n");
+    };
+    if (fenceRanges.length === 0) {
+        return maskPlainChunk(text);
+    }
+    const out = [];
+    let cursor = 0;
+    for (const r of fenceRanges) {
+        if (r.start > cursor) {
+            out.push(maskPlainChunk(text.slice(cursor, r.start)));
+        }
+        out.push(text.slice(r.start, r.end).replace(/[^\n]/g, " "));
+        cursor = r.end;
+    }
+    if (cursor < text.length) {
+        out.push(maskPlainChunk(text.slice(cursor)));
+    }
+    return out.join("");
 }
 function buildSafeExcerpt(text, start, end, radius = 28) {
     let from = Math.max(0, start - radius);
@@ -70,18 +212,16 @@ exports.buildExcerpt = buildExcerpt;
 exports.normalizeInput = normalizeInput;
 const types_js_1 = require("../domain/types.js");
 const HTML_DOC_PREFIX_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i;
-const HTML_BLOCK_TAG_RE = /<\/?(?:html|head|body|main|section|article|aside|header|footer|nav|div|h[1-6]|p|ul|ol|li|table|thead|tbody|tr|blockquote|pre|hr)\b[^>]*>/gi;
-const HTML_DOCTYPE_RE = /<!doctype\b[^>]*>/gi;
-const HTML_HEAD_RE = /<head\b[^>]*>[\s\S]*?<\/head\s*>/gi;
-const HTML_STRIP_BLOCK_RE = /<(script|style|noscript|svg|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const HTML_BLOCK_TAG_RE = /<\/?(?:html|head|body|main|section|article|aside|header|footer|nav|div|h[1-6]|p|ul|ol|li|table|thead|tbody|tr|blockquote|pre|hr)\b[^<>]*>/gi;
+const HTML_DOCTYPE_RE = /<!doctype\b[^<>]*>/gi;
 const HTML_SPLIT_BOUNDARY_RE = /<br\s*\/?>|<\/(?:h[1-6]|p|div|section|article|li|tr|blockquote|header|footer|main|aside|nav)\s*>/gi;
 const EMPTY_FRONTMATTER_RE = /^---\n---(?:\n|$)/;
 const NONEMPTY_FRONTMATTER_RE = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 const YAML_KEY_LINE_RE = /^[A-Za-z0-9_.-]+\s*:/;
 const YAML_ALLOWED_LINE_RE = /^(?:[A-Za-z0-9_.-]+\s*:|\s+\S|-\s+\S)/;
 const MD_HEADING_LINE_RE = /^#{1,6}\s+/;
-const INLINE_TAG_RE = /<\/?(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|label|mark|q|rb|rp|rt|rtc|ruby|s|samp|small|span|strong|sub|sup|time|u|var|wbr)\b(?:\s+[^<>]*?)?\/?>/gi;
-const GENERIC_HTML_TAG_RE = /<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:\s+[^<>]*?)?\/?>/g;
+const INLINE_TAG_RE = /<\/?(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|label|mark|q|rb|rp|rt|rtc|ruby|s|samp|small|span|strong|sub|sup|time|u|var|wbr)\b(?:\s[^<>]*)?\/?>/gi;
+const GENERIC_HTML_TAG_RE = /<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:\s[^<>]*)?\/?>/g;
 function matchYamlFrontmatter(text) {
     const empty = EMPTY_FRONTMATTER_RE.exec(text);
     if (empty)
@@ -142,17 +282,78 @@ function decodeHtmlEntities(input) {
         return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
     });
 }
+function stripHtmlCommentsAndBlocks(raw) {
+    const closeScanRe = /<\/(head|script|style|noscript|svg|template)\s*>/gi;
+    const maxCloseEnd = new Map();
+    let cm;
+    while ((cm = closeScanRe.exec(raw)) !== null) {
+        const tag = (cm[1] ?? "").toLowerCase();
+        maxCloseEnd.set(tag, cm.index + cm[0].length);
+    }
+    const hasAnyClosingComment = raw.includes("-->");
+    if (!hasAnyClosingComment && maxCloseEnd.size === 0)
+        return raw;
+    const openAtRe = /<(head|script|style|noscript|svg|template)\b[^<>]*>/iy;
+    const parts = [];
+    let pos = 0;
+    let searchFrom = 0;
+    let commentsExhausted = !hasAnyClosingComment;
+    while (searchFrom < raw.length) {
+        const lt = raw.indexOf("<", searchFrom);
+        if (lt === -1)
+            break;
+        if (!commentsExhausted && raw.startsWith("<!--", lt)) {
+            const end = raw.indexOf("-->", lt + 4);
+            if (end === -1) {
+                commentsExhausted = true;
+                searchFrom = lt + 4;
+                continue;
+            }
+            const closeEnd = end + 3;
+            if (lt > pos)
+                parts.push(raw.slice(pos, lt));
+            parts.push(preserveNewlinesOnly(raw.slice(lt, closeEnd)));
+            pos = closeEnd;
+            searchFrom = closeEnd;
+            continue;
+        }
+        openAtRe.lastIndex = lt;
+        const om = openAtRe.exec(raw);
+        if (om) {
+            const tag = (om[1] ?? "").toLowerCase();
+            const openEnd = lt + om[0].length;
+            const limit = maxCloseEnd.get(tag) ?? -1;
+            if (openEnd < limit) {
+                const closeRe = new RegExp(`</${tag}\\s*>`, "gi");
+                closeRe.lastIndex = openEnd;
+                const closeMatch = closeRe.exec(raw);
+                if (closeMatch) {
+                    const closeEnd = closeMatch.index + closeMatch[0].length;
+                    if (lt > pos)
+                        parts.push(raw.slice(pos, lt));
+                    parts.push(preserveNewlinesOnly(raw.slice(lt, closeEnd)));
+                    pos = closeEnd;
+                    searchFrom = closeEnd;
+                    continue;
+                }
+            }
+        }
+        searchFrom = lt + 1;
+    }
+    if (pos === 0)
+        return raw;
+    if (pos < raw.length)
+        parts.push(raw.slice(pos));
+    return parts.join("");
+}
 function stripHtmlToReadableText(raw) {
     const SPLIT_MARK = "\u0000";
-    const out = raw
-        .replace(/\u0000/g, "")
-        .replace(/\r\n?/g, "\n")
-        .replace(/<!--[\s\S]*?-->/g, preserveNewlinesOnly)
-        .replace(HTML_DOCTYPE_RE, preserveNewlinesOnly)
-        .replace(HTML_HEAD_RE, preserveNewlinesOnly)
-        .replace(HTML_STRIP_BLOCK_RE, preserveNewlinesOnly)
+    let pre = raw.replace(/\u0000/g, "").replace(/\r\n?/g, "\n");
+    pre = stripHtmlCommentsAndBlocks(pre);
+    pre = pre.replace(HTML_DOCTYPE_RE, preserveNewlinesOnly);
+    const out = pre
         .replace(HTML_SPLIT_BOUNDARY_RE, (m) => `${preserveNewlinesOnly(m)}${SPLIT_MARK}`)
-        .replace(/<li\b[^>]*>/gi, (m) => `${preserveNewlinesOnly(m)}- `)
+        .replace(/<li\b[^<>]*>/gi, (m) => `${preserveNewlinesOnly(m)}- `)
         .replace(INLINE_TAG_RE, preserveNewlinesOnly)
         .replace(GENERIC_HTML_TAG_RE, preserveNewlinesOrSpace);
     const rawLines = out.split("\n");
@@ -194,7 +395,7 @@ function detectSourceKind(raw, hint) {
         return "html";
     if (matchYamlFrontmatter(cleaned) !== null)
         return "markdown";
-    const hasMdHeadingOrList = /(?:^|\n)#{1,6}\s+\S|\*\*[^*\n]+\*\*|(?:^|\n)\s*[-*]\s+\S/.test(cleaned);
+    const hasMdHeadingOrList = /(?:^|\n)#{1,6}[ \t]+\S|\*\*[^*\n]+\*\*|(?:^|\n)[ \t]*[-*][ \t]+\S|(?:^|\n)[ \t]{0,3}`{3,}/.test(cleaned);
     const blockTagMatches = cleaned.match(HTML_BLOCK_TAG_RE) ?? [];
     if (blockTagMatches.length >= 2 && !hasMdHeadingOrList)
         return "html";
@@ -352,7 +553,7 @@ const SLOP_RULES = [
         severity: "warn",
         locale: "en",
         weight: 1.3,
-        pattern: /\b(?:not\s+(?:just|only)\s+[^.!?\n]{2,48},?\s+but\s+(?:also\s+)?|(?:isn|doesn|don)['’]t\s+just\s+[^.!?\n]{2,48}[,;—-]\s*it(?:'s|’s|\s+[a-z]+)\b|more\s+than\s+just\s+a\b)/gi,
+        pattern: /\b(?:not\s+(?:just|only)\s+[^.!?\n]{2,48},?\s+but\s+(?:also\s+)?|(?:isn|doesn|don)['’]t\s+just\s+[^.!?\n]{2,48}[,;—-]\s*it(?:'s|’s|\s+[a-z]+)\b|more\s+than\s+just\s+a\b)/giu,
         reason: "Classic LLM rhetorical contrast ('not just X, but Y') adds cadence without facts.",
         suggestion: "State the single direct claim in one plain sentence.",
     },
@@ -362,7 +563,7 @@ const SLOP_RULES = [
         severity: "warn",
         locale: "en",
         weight: 1.5,
-        pattern: /\b(?:in\s+today['’]s\s+(?:fast[- ]paced|ever[- ]evolving|rapidly\s+changing|digital)\s+(?:world|landscape|era|market)|in\s+an\s+era\s+(?:of|where)|say\s+goodbye\s+to\s+[^.!?\n]{2,36}\s+and\s+hello\s+to|tired\s+of\s+[^?\n]{3,48}\?\s*(?:meet|introducing)\b)/gi,
+        pattern: /\b(?:in\s+today['’]s\s+(?:fast[- ]paced|ever[- ]evolving|rapidly\s+changing|digital)\s+(?:world|landscape|era|market)|in\s+an\s+era\s+(?:of|where)|say\s+goodbye\s+to\s+[^.!?\n]{2,36}\s+and\s+hello\s+to|tired\s+of\s+[^?\n]{3,48}\?\s*(?:meet|introducing)\b)/giu,
         reason: "Template AI intro hook signals generated copy within the first line.",
         suggestion: "Open with the specific user problem or measured before/after result.",
     },
@@ -372,7 +573,7 @@ const SLOP_RULES = [
         severity: "info",
         locale: "en",
         weight: 0.7,
-        pattern: /\b(?:it['’]s\s+important\s+to\s+note\s+that|needless\s+to\s+say|at\s+the\s+end\s+of\s+the\s+day|whether\s+you['’]re\s+a\s+[^,\n]{2,32}\s+or\s+a\b)/gi,
+        pattern: /\b(?:it['’]s\s+important\s+to\s+note\s+that|needless\s+to\s+say|at\s+the\s+end\s+of\s+the\s+day|whether\s+you['’]re\s+a\s+[^,\n]{2,32}\s+or\s+a\b)/giu,
         reason: "Low-information filler phrase dilutes commercial copy.",
         suggestion: "Delete the throat-clearing clause and lead with the concrete point.",
     },
@@ -382,7 +583,7 @@ const SLOP_RULES = [
         severity: "warn",
         locale: "zh",
         weight: 1.1,
-        pattern: /值得一提的是|总而言之|综上所述|不言而喻|在这个快节奏的时代|在这个信息爆炸的时代|让我们一起|无疑是|堪称|赋能|重塑|生态闭环|抓手|开启[^，。\n]{1,8}新篇章|焕然一新|告别烦恼|一站式解决方案|重新定义|痛点全解决/g,
+        pattern: /值得一提的是|总而言之|综上所述|不言而喻|在这个快节奏的时代|在这个信息爆炸的时代|让我们一起|无疑是|堪称|赋能|重塑|生态闭环|抓手|开启[^，。\n]{1,8}新篇章|焕然一新|告别烦恼|一站式解决方案|重新定义|痛点全解决/gu,
         reason: "包含高频 AI 腔或空洞黑话，读起来像模板化生成文案。",
         suggestion: "替换为具体的产品动作、适用场景或可核对参数。",
     },
@@ -392,7 +593,7 @@ const SLOP_RULES = [
         severity: "warn",
         locale: "zh",
         weight: 1.0,
-        pattern: /不仅[^，。\n]{1,22}[，,]?\s*(?:更是|而且更|更能|更)/g,
+        pattern: /不仅[^，。\n]{1,22}[，,]?\s*(?:更是|而且更|更能|更)/gu,
         reason: "高频 AI 递进句式（不仅……更……），容易制造空洞堆砌感。",
         suggestion: "直接陈述最核心的单一卖点，拆成短句。",
     },
@@ -422,7 +623,7 @@ const SLOP_RULES = [
         severity: "warn",
         locale: "ja",
         weight: 1.1,
-        pattern: /だけでなく[、,][^。\n]{1,28}(?:も|さらに)/g,
+        pattern: /だけでなく[、,][^。\n]{1,28}(?:も|さらに)/gu,
         reason: "AI 生成文に多い対比構文（〜だけでなく、〜も）が冗長です。",
         suggestion: "最も伝えたい事実を1文で簡潔に述べてください。",
     },
@@ -432,7 +633,7 @@ const SLOP_RULES = [
         severity: "warn",
         locale: "ja",
         weight: 1.4,
-        pattern: /今日の急速に変化する|めまぐるしく変化する時代|現代の忙しい[^、。\n]{1,16}に|もう悩む必要はありません|[^、。\n]{1,14}にさようなら/g,
+        pattern: /今日の急速に変化する|めまぐるしく変化する時代|現代の忙しい[^、。\n]{1,16}に|もう悩む必要はありません|[^、。\n]{1,14}にさようなら/gu,
         reason: "AI テンプレートの導入句であり、読者の離脱を招きます。",
         suggestion: "具体的な課題や使用前後の違いから書き始めてください。",
     },
@@ -441,8 +642,8 @@ const EM_DASH_RE = /——|—/g;
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
 const EXCLAMATION_RE = /[!！]/g;
 const REPEATED_EXCLAMATION_RE = /[!！]{2,}/;
-const BOLD_COLON_BULLET_RE = /(?:^|\n)\s*[-*•]\s+\*\*[^*\n]{2,40}[:：]\*\*/g;
-const MARKDOWN_SYNTAX_RE = /\*\*[^*\n]{2,40}\*\*|(?:^|\n)#{1,4}\s+\S/;
+const BOLD_COLON_BULLET_RE = /(?:^|\n)[ \t]*[-*•][ \t]+\*\*[^*\n]{2,40}[:：]\*\*/gu;
+const MARKDOWN_SYNTAX_RE = /\*\*[^*\n]{2,40}\*\*|(?:^|\n)#{1,4}[ \t]+\S/u;
 function buildExcerptLocal(text, start, end) {
     return (0, types_js_1.buildSafeExcerpt)(text, start, end, 28);
 }
@@ -501,7 +702,9 @@ function evaluateSlopAndStructure(doc) {
                 re.lastIndex++;
         }
     }
-    const proseForDash = shouldMaskMd ? proseText.replace(/\|\s*(?:——|—)\s*(?=\|)/g, (m) => " ".repeat(m.length)) : proseText;
+    const proseForDash = shouldMaskMd
+        ? proseText.replace(/\|[ \t]*(?:——|—)[ \t]*(?=\|)/g, (m) => " ".repeat(m.length))
+        : proseText;
     const emDashes = [...proseForDash.matchAll(EM_DASH_RE)];
     if (emDashes.length >= 3) {
         const first = emDashes[0];
@@ -568,7 +771,7 @@ function evaluateSlopAndStructure(doc) {
     if (boldColonBullets.length >= 3) {
         const first = boldColonBullets[0];
         let start = first?.index ?? 0;
-        while (start < text.length && (text[start] === "\n" || text[start] === " "))
+        while (start < text.length && (text[start] === "\n" || text[start] === " " || text[start] === "\t"))
             start += 1;
         const matched = (first?.[0] ?? "").trim();
         findings.push({
@@ -664,7 +867,7 @@ exports.COMPLIANCE_RULES = [
         patterns: [/第一|领先|最大|最小|最快|最多|最少|销量第一/g],
         allow: [
             /第\s*[一二三四五六七八九十\d]+\s*(?:步|张|条|点|课|次|天|周|月|年|阶段|批|人称|轮|遍|件事|部分|章|节|关|层|类|种|款|部|期|场|名|位|页|句|段|行|版|方|时间|感觉|印象|眼|梯队)/,
-            /(?:最多|最少)\s*(?:花|用|要|需|只|也就|不过|停留|等|耗时|支持|容纳|可)?[^，。？！\n]{0,6}[\d一二三四五六七八九十百千万]/,
+            /(?:最多|最少)\s*(?:花|用|要|需|只|也就|不过|停留|等|耗时|支持|容纳|可)?[^，。？！\n]{0,6}[\d一二三四五六七八九十百千万]/u,
             /最大(?:功率|输出|输入|支持|容量|分辨率|亮度|承重|电流|电压|体积|长度|宽度|厚度|负载|速度|带宽|化|程度|限度)/,
             /最小(?:延迟|功耗|体积|单位|误差|起订|分辨率|尺寸|距离|化)/,
             /最快\s*\d+(?:\.\d+)?\s*(?:秒|分钟|小时|天|ms|s|h)/i,
@@ -727,11 +930,11 @@ exports.COMPLIANCE_RULES = [
         channels: ["social", "ad"],
         negationAware: true,
         patterns: [
-            /评论区\s*(?:留|扣|回复|打)\s*[【\[]?[^\s，。！？]{1,8}[】\]]?[，,、]?\s*(?:我|就|即可|帮你|发你|送你|分享|给|私信)/g,
-            /(?:点赞|收藏|关注|转发)[^\n。！？]{0,8}(?:私信|评论|留言|找|联系)?[^\n。！？]{0,4}(?:领取|获取|发你|送你|拿)/g,
+            /评论区\s*(?:留|扣|回复|打)\s*[【\[]?[^\s，。！？]{1,8}[】\]]?[，,、]?\s*(?:我|就|即可|帮你|发你|送你|分享|给|私信)/gu,
+            /(?:点赞|收藏|关注|转发)[^\n。！？]{0,8}(?:私信|评论|留言|找|联系)?[^\n。！？]{0,4}(?:领取|获取|发你|送你|拿)/gu,
             /互关|互赞|互粉|关必回|赞必回/g,
         ],
-        allow: [/(?:收藏|点赞)[^\n。！？]{0,6}(?:免得|以免|以防|方便|以后|随时|下次)/],
+        allow: [/(?:收藏|点赞)[^\n。！？]{0,6}(?:免得|以免|以防|方便|以后|随时|下次)/u],
         reason: "以发券、发资料为条件诱导点赞评论收藏，极易被平台拒审或限流。",
         suggestion: "改为自然讨论问题，或去掉换取礼品的互动条件。",
     },
@@ -1126,44 +1329,120 @@ function resolvePriceCurrency(token, localeHint) {
         return localeHint === "ja" ? "jpy" : "cny";
     return "price";
 }
+const NUM_SCAN_RE = /(?<![\d.])(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/g;
+const PCT_TAIL_RE = /\s*%/y;
+const MULT_TAIL_RE = /(?:x\b|倍)/iy;
+const PRICE_SUFFIX_TAIL_RE = /\s*(?:元|块钱|円|(?:usd|jpy|cny|eur|gbp)\b)/iy;
+const SCALE_TAIL_RE = /(\s*(?:k|K|M|万|億)?\+?)\s*(?:[A-Za-z-]+\s+){0,2}(?:(?:teams?|companies|users?|customers?|brands?|developers?|organizations?)\b|用户|人(?:使用|选择|好评)?|社|名)/y;
+const SPEC_TAIL_RE = /(?:\s*|-)(?:(ml|mL|mg|kg|g|Hz|kHz|mAh|ms|MB\/s|GB\/s|MB|GB|TB|W|mm|cm|nm|dB|hours?|hrs?|h|minutes?|mins?|min|seconds?|secs?|sec|s|days?|day)\b|(℃|小时|分钟|天|周|个月|年|時間|日間|分|秒|粒|条|片|颗|张|支(?!持|付|配|架|撑|柱|离|线|出|援|招)|瓶|罐|套|款|节))/y;
 function extractNumericClaims(rawText, locale) {
     const text = (0, types_js_1.foldFullWidthAscii)(rawText);
     const claims = [];
     let m;
-    const pctRe = /\d[\d,]*(?:\.\d+)?\s*%/g;
-    while ((m = pctRe.exec(text)) !== null) {
-        const num = cleanNum(m[0].replace(/[\s%]/g, ""));
-        claims.push({
-            raw: rawText.slice(m.index, m.index + m[0].length),
-            canonical: `pct:${num}`,
-            start: m.index,
-            end: m.index + m[0].length,
-            kind: "percentage",
-            highRiskWithoutFacts: true,
-        });
-    }
-    const multRe = /(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)(?:x\b|倍)/gi;
-    while ((m = multRe.exec(text)) !== null) {
-        const num = cleanNum(m[1] ?? "");
-        if (num === "1")
-            continue;
-        claims.push({
-            raw: rawText.slice(m.index, m.index + m[0].length),
-            canonical: `mult:${num}`,
-            start: m.index,
-            end: m.index + m[0].length,
-            kind: "multiplier",
-            highRiskWithoutFacts: true,
-        });
+    NUM_SCAN_RE.lastIndex = 0;
+    while ((m = NUM_SCAN_RE.exec(text)) !== null) {
+        const rawNum = m[0];
+        const start = m.index;
+        const end = start + rawNum.length;
+        const prevCh = start > 0 ? text[start - 1] : "";
+        const hasIdentPrev = /[A-Za-z0-9.]/.test(prevCh);
+        PCT_TAIL_RE.lastIndex = end;
+        const pctHit = PCT_TAIL_RE.exec(text);
+        if (pctHit) {
+            const fullEnd = end + pctHit[0].length;
+            claims.push({
+                raw: rawText.slice(start, fullEnd),
+                canonical: `pct:${cleanNum(rawNum)}`,
+                start,
+                end: fullEnd,
+                kind: "percentage",
+                highRiskWithoutFacts: true,
+            });
+        }
+        PRICE_SUFFIX_TAIL_RE.lastIndex = end;
+        const priceHit = PRICE_SUFFIX_TAIL_RE.exec(text);
+        if (priceHit) {
+            const fullEnd = end + priceHit[0].length;
+            const matchedText = text.slice(start, fullEnd);
+            const currency = resolvePriceCurrency(matchedText, locale);
+            claims.push({
+                raw: rawText.slice(start, fullEnd),
+                canonical: `${currency}:${cleanNum(rawNum)}`,
+                start,
+                end: fullEnd,
+                kind: "price",
+                highRiskWithoutFacts: false,
+            });
+        }
+        if (!hasIdentPrev) {
+            MULT_TAIL_RE.lastIndex = end;
+            const multHit = MULT_TAIL_RE.exec(text);
+            if (multHit) {
+                const num = cleanNum(rawNum);
+                if (num !== "1") {
+                    const fullEnd = end + multHit[0].length;
+                    claims.push({
+                        raw: rawText.slice(start, fullEnd),
+                        canonical: `mult:${num}`,
+                        start,
+                        end: fullEnd,
+                        kind: "multiplier",
+                        highRiskWithoutFacts: true,
+                    });
+                }
+            }
+            SCALE_TAIL_RE.lastIndex = end;
+            const scaleHit = SCALE_TAIL_RE.exec(text);
+            if (scaleHit) {
+                const numWithUnit = `${rawNum}${scaleHit[1] ?? ""}`;
+                const digitsOnly = Number(numWithUnit.replace(/[^0-9.]/g, ""));
+                const hasBigUnit = /[kKmM万億]/.test(numWithUnit);
+                if (hasBigUnit || digitsOnly >= 100) {
+                    const fullEnd = end + scaleHit[0].length;
+                    claims.push({
+                        raw: rawText.slice(start, fullEnd),
+                        canonical: canonicalScaleNumber(numWithUnit),
+                        start,
+                        end: fullEnd,
+                        kind: "scale",
+                        highRiskWithoutFacts: true,
+                    });
+                }
+            }
+            SPEC_TAIL_RE.lastIndex = end;
+            const specHit = SPEC_TAIL_RE.exec(text);
+            if (specHit) {
+                const rawUnit = specHit[1] ?? specHit[2] ?? "";
+                const fullEnd = end + specHit[0].length;
+                const after = text.slice(fullEnd, fullEnd + 16);
+                const before = text.slice(Math.max(0, start - 8), start);
+                const skipYear = rawUnit === "年" && /^(?:19|20)\d{2}$/.test(rawNum);
+                const skipOrdinal = start > 0 && text[start - 1] === "第";
+                const skipSingularClf = rawNum === "1" && SINGULAR_ZH_CLASSIFIERS.has(rawUnit);
+                const skipStreetW = rawUnit === "W" && /^\s+[A-Z][a-z]+/.test(after);
+                const skipSecondHalf = (rawUnit === "second" || rawUnit === "Second") && /^(?:19|20)\d{2}$/.test(rawNum);
+                const skipZhFen = rawUnit === "分" && locale === "zh";
+                const skipRatingFen = rawUnit === "分" && /(?:评分|得分|满分|打分)/.test(before);
+                if (!skipYear && !skipOrdinal && !skipSingularClf && !skipStreetW && !skipSecondHalf && !skipZhFen && !skipRatingFen) {
+                    claims.push({
+                        raw: rawText.slice(start, fullEnd),
+                        canonical: `spec:${cleanNum(rawNum)}${normalizeUnit(rawUnit)}`,
+                        start,
+                        end: fullEnd,
+                        kind: "spec",
+                        highRiskWithoutFacts: false,
+                    });
+                }
+            }
+        }
     }
     const pricePatterns = [
-        /(?:\$|¥|￥|€|£)\s*\d[\d,]*(?:\.\d+)?/g,
-        /\d[\d,]*(?:\.\d+)?\s*(?:元|块钱|円|(?:usd|jpy|cny|eur|gbp)\b)/gi,
-        /(?:仅需?|只要|到手|售价|定价|券后|立减|直降|满)\s*\d[\d,]*(?:\.\d+)?\s*块(?![状头地石肉糖砖饼布板])/g,
+        /(?:\$|¥|￥|€|£)\s*(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/g,
+        /(?:仅需?|只要|到手|售价|定价|券后|立减|直降|满)\s*(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?\s*块(?![状头地石肉糖砖饼布板])/g,
     ];
     for (const re of pricePatterns) {
         while ((m = re.exec(text)) !== null) {
-            const n = m[0].match(/\d[\d,]*(?:\.\d+)?/);
+            const n = m[0].match(/(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/);
             if (!n)
                 continue;
             const currency = resolvePriceCurrency(m[0], locale);
@@ -1199,54 +1478,6 @@ function extractNumericClaims(rawText, locale) {
             highRiskWithoutFacts: true,
         });
     }
-    const scaleRe = /(?<![A-Za-z0-9.])(\d[\d,]*(?:\.\d+)?\s*(?:k|K|M|万|億)?\+?)\s*(?:[A-Za-z-]+\s+){0,2}(?:(?:teams?|companies|users?|customers?|brands?|developers?|organizations?)\b|用户|人(?:使用|选择|好评)?|社|名)/g;
-    while ((m = scaleRe.exec(text)) !== null) {
-        const rawNum = m[1] ?? "";
-        const digitsOnly = Number(rawNum.replace(/[^0-9.]/g, ""));
-        const hasBigUnit = /[kKmM万億]/.test(rawNum);
-        if (!hasBigUnit && digitsOnly < 100)
-            continue;
-        claims.push({
-            raw: rawText.slice(m.index, m.index + m[0].length),
-            canonical: canonicalScaleNumber(rawNum),
-            start: m.index,
-            end: m.index + m[0].length,
-            kind: "scale",
-            highRiskWithoutFacts: true,
-        });
-    }
-    const specRe = /(?<![A-Za-z0-9.])(\d[\d,]*(?:\.\d+)?)(?:\s*|-)(?:(ml|mL|mg|kg|g|Hz|kHz|mAh|ms|MB\/s|GB\/s|MB|GB|TB|W|mm|cm|nm|dB|hours?|hrs?|h|minutes?|mins?|min|seconds?|secs?|sec|s|days?|day)\b|(℃|小时|分钟|天|周|个月|年|時間|日間|分|秒|粒|条|片|颗|张|支(?!持|付|配|架|撑|柱|离|线|出|援|招)|瓶|罐|套|款|节))/g;
-    while ((m = specRe.exec(text)) !== null) {
-        const rawNum = m[1] ?? "";
-        const rawUnit = m[2] ?? m[3] ?? "";
-        const index = m.index;
-        const end = index + m[0].length;
-        const after = text.slice(end, end + 16);
-        const before = text.slice(Math.max(0, index - 8), index);
-        if (rawUnit === "年" && /^(?:19|20)\d{2}$/.test(rawNum))
-            continue;
-        if (index > 0 && text[index - 1] === "第")
-            continue;
-        if (rawNum === "1" && SINGULAR_ZH_CLASSIFIERS.has(rawUnit))
-            continue;
-        if (rawUnit === "W" && /^\s+[A-Z][a-z]+/.test(after))
-            continue;
-        if ((rawUnit === "second" || rawUnit === "Second") && /^(?:19|20)\d{2}$/.test(rawNum))
-            continue;
-        if (rawUnit === "分" && locale === "zh")
-            continue;
-        if (rawUnit === "分" && /(?:评分|得分|满分|打分)/.test(before))
-            continue;
-        const canonical = `spec:${cleanNum(rawNum)}${normalizeUnit(rawUnit)}`;
-        claims.push({
-            raw: rawText.slice(index, end),
-            canonical,
-            start: index,
-            end,
-            kind: "spec",
-            highRiskWithoutFacts: false,
-        });
-    }
     const spfRe = /\bSPF\s*\d+\+?|\bPA\+{1,4}/gi;
     while ((m = spfRe.exec(text)) !== null) {
         claims.push({
@@ -1267,7 +1498,7 @@ function buildFactTokenSet(facts, locale) {
     for (const item of extractNumericClaims(combined, locale)) {
         tokens.add(item.canonical);
     }
-    const rangeRe = /(\d[\d,]*(?:\.\d+)?)\s*(?:[-~—–至]|to)\s*(\d[\d,]*(?:\.\d+)?)\s*(?:(ml|mL|mg|kg|g|Hz|kHz|mAh|ms|MB|GB|TB|W|mm|cm|nm|dB|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|days?|%|x)\b|(℃|小时|分钟|秒|天|時間|分|日間|倍))/gi;
+    const rangeRe = /(?<![\d.])((?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?)\s*(?:[-~—–至]|to)\s*((?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?)\s*(?:(ml|mL|mg|kg|g|Hz|kHz|mAh|ms|MB|GB|TB|W|mm|cm|nm|dB|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|days?|x)\b|(%|℃|小时|分钟|秒|天|時間|分|日間|倍))/gi;
     let m;
     while ((m = rangeRe.exec(folded)) !== null) {
         const n1 = cleanNum(m[1] ?? "");

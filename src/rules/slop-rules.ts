@@ -54,7 +54,7 @@ const SLOP_RULES: readonly PatternRule[] = [
     locale: "en",
     weight: 1.3,
     pattern:
-      /\b(?:not\s+(?:just|only)\s+[^.!?\n]{2,48},?\s+but\s+(?:also\s+)?|(?:isn|doesn|don)['’]t\s+just\s+[^.!?\n]{2,48}[,;—-]\s*it(?:'s|’s|\s+[a-z]+)\b|more\s+than\s+just\s+a\b)/gi,
+      /\b(?:not\s+(?:just|only)\s+[^.!?\n]{2,48},?\s+but\s+(?:also\s+)?|(?:isn|doesn|don)['’]t\s+just\s+[^.!?\n]{2,48}[,;—-]\s*it(?:'s|’s|\s+[a-z]+)\b|more\s+than\s+just\s+a\b)/giu,
     reason: "Classic LLM rhetorical contrast ('not just X, but Y') adds cadence without facts.",
     suggestion: "State the single direct claim in one plain sentence.",
   },
@@ -65,7 +65,7 @@ const SLOP_RULES: readonly PatternRule[] = [
     locale: "en",
     weight: 1.5,
     pattern:
-      /\b(?:in\s+today['’]s\s+(?:fast[- ]paced|ever[- ]evolving|rapidly\s+changing|digital)\s+(?:world|landscape|era|market)|in\s+an\s+era\s+(?:of|where)|say\s+goodbye\s+to\s+[^.!?\n]{2,36}\s+and\s+hello\s+to|tired\s+of\s+[^?\n]{3,48}\?\s*(?:meet|introducing)\b)/gi,
+      /\b(?:in\s+today['’]s\s+(?:fast[- ]paced|ever[- ]evolving|rapidly\s+changing|digital)\s+(?:world|landscape|era|market)|in\s+an\s+era\s+(?:of|where)|say\s+goodbye\s+to\s+[^.!?\n]{2,36}\s+and\s+hello\s+to|tired\s+of\s+[^?\n]{3,48}\?\s*(?:meet|introducing)\b)/giu,
     reason: "Template AI intro hook signals generated copy within the first line.",
     suggestion: "Open with the specific user problem or measured before/after result.",
   },
@@ -76,7 +76,7 @@ const SLOP_RULES: readonly PatternRule[] = [
     locale: "en",
     weight: 0.7,
     pattern:
-      /\b(?:it['’]s\s+important\s+to\s+note\s+that|needless\s+to\s+say|at\s+the\s+end\s+of\s+the\s+day|whether\s+you['’]re\s+a\s+[^,\n]{2,32}\s+or\s+a\b)/gi,
+      /\b(?:it['’]s\s+important\s+to\s+note\s+that|needless\s+to\s+say|at\s+the\s+end\s+of\s+the\s+day|whether\s+you['’]re\s+a\s+[^,\n]{2,32}\s+or\s+a\b)/giu,
     reason: "Low-information filler phrase dilutes commercial copy.",
     suggestion: "Delete the throat-clearing clause and lead with the concrete point.",
   },
@@ -89,7 +89,7 @@ const SLOP_RULES: readonly PatternRule[] = [
     locale: "zh",
     weight: 1.1,
     pattern:
-      /值得一提的是|总而言之|综上所述|不言而喻|在这个快节奏的时代|在这个信息爆炸的时代|让我们一起|无疑是|堪称|赋能|重塑|生态闭环|抓手|开启[^，。\n]{1,8}新篇章|焕然一新|告别烦恼|一站式解决方案|重新定义|痛点全解决/g,
+      /值得一提的是|总而言之|综上所述|不言而喻|在这个快节奏的时代|在这个信息爆炸的时代|让我们一起|无疑是|堪称|赋能|重塑|生态闭环|抓手|开启[^，。\n]{1,8}新篇章|焕然一新|告别烦恼|一站式解决方案|重新定义|痛点全解决/gu,
     reason: "包含高频 AI 腔或空洞黑话，读起来像模板化生成文案。",
     suggestion: "替换为具体的产品动作、适用场景或可核对参数。",
   },
@@ -99,7 +99,7 @@ const SLOP_RULES: readonly PatternRule[] = [
     severity: "warn",
     locale: "zh",
     weight: 1.0,
-    pattern: /不仅[^，。\n]{1,22}[，,]?\s*(?:更是|而且更|更能|更)/g,
+    pattern: /不仅[^，。\n]{1,22}[，,]?\s*(?:更是|而且更|更能|更)/gu,
     reason: "高频 AI 递进句式（不仅……更……），容易制造空洞堆砌感。",
     suggestion: "直接陈述最核心的单一卖点，拆成短句。",
   },
@@ -133,7 +133,7 @@ const SLOP_RULES: readonly PatternRule[] = [
     severity: "warn",
     locale: "ja",
     weight: 1.1,
-    pattern: /だけでなく[、,][^。\n]{1,28}(?:も|さらに)/g,
+    pattern: /だけでなく[、,][^。\n]{1,28}(?:も|さらに)/gu,
     reason: "AI 生成文に多い対比構文（〜だけでなく、〜も）が冗長です。",
     suggestion: "最も伝えたい事実を1文で簡潔に述べてください。",
   },
@@ -144,7 +144,7 @@ const SLOP_RULES: readonly PatternRule[] = [
     locale: "ja",
     weight: 1.4,
     pattern:
-      /今日の急速に変化する|めまぐるしく変化する時代|現代の忙しい[^、。\n]{1,16}に|もう悩む必要はありません|[^、。\n]{1,14}にさようなら/g,
+      /今日の急速に変化する|めまぐるしく変化する時代|現代の忙しい[^、。\n]{1,16}に|もう悩む必要はありません|[^、。\n]{1,14}にさようなら/gu,
     reason: "AI テンプレートの導入句であり、読者の離脱を招きます。",
     suggestion: "具体的な課題や使用前後の違いから書き始めてください。",
   },
@@ -154,8 +154,8 @@ const EM_DASH_RE = /——|—/g;
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
 const EXCLAMATION_RE = /[!！]/g;
 const REPEATED_EXCLAMATION_RE = /[!！]{2,}/;
-const BOLD_COLON_BULLET_RE = /(?:^|\n)\s*[-*•]\s+\*\*[^*\n]{2,40}[:：]\*\*/g;
-const MARKDOWN_SYNTAX_RE = /\*\*[^*\n]{2,40}\*\*|(?:^|\n)#{1,4}\s+\S/;
+const BOLD_COLON_BULLET_RE = /(?:^|\n)[ \t]*[-*•][ \t]+\*\*[^*\n]{2,40}[:：]\*\*/gu;
+const MARKDOWN_SYNTAX_RE = /\*\*[^*\n]{2,40}\*\*|(?:^|\n)#{1,4}[ \t]+\S/u;
 
 function buildExcerptLocal(text: string, start: number, end: number): string {
   return buildSafeExcerpt(text, start, end, 28);
@@ -214,7 +214,9 @@ export function evaluateSlopAndStructure(doc: NormalizedDocument): Finding[] {
   }
 
   // Structural tell 1: Em-dash spam (>= 3 prose em-dashes, excluding Markdown table empty-cell "| — |")
-  const proseForDash = shouldMaskMd ? proseText.replace(/\|\s*(?:——|—)\s*(?=\|)/g, (m) => " ".repeat(m.length)) : proseText;
+  const proseForDash = shouldMaskMd
+    ? proseText.replace(/\|[ \t]*(?:——|—)[ \t]*(?=\|)/g, (m) => " ".repeat(m.length))
+    : proseText;
   const emDashes = [...proseForDash.matchAll(EM_DASH_RE)];
   if (emDashes.length >= 3) {
     const first = emDashes[0];
@@ -287,7 +289,7 @@ export function evaluateSlopAndStructure(doc: NormalizedDocument): Finding[] {
   if (boldColonBullets.length >= 3) {
     const first = boldColonBullets[0];
     let start = first?.index ?? 0;
-    while (start < text.length && (text[start] === "\n" || text[start] === " ")) start += 1;
+    while (start < text.length && (text[start] === "\n" || text[start] === " " || text[start] === "\t")) start += 1;
     const matched = (first?.[0] ?? "").trim();
     findings.push({
       id: "structure.bold_colon_listicle",

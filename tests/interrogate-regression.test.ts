@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import test from "node:test";
 import {
   auditCopy,
@@ -697,4 +698,121 @@ test("Regression #25: action.yml trims whitespace inputs cleanly and handles mal
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("Regression #26: ReDoS-resistant ingestion/grounding, comma-preceded numbers, and O(K log K) HTML highlight priority", () => {
+  const probes = [
+    "1".repeat(30_000),
+    "1,".repeat(10_000),
+    "\n   ".repeat(10_000),
+    "<!doctype html><body><a" + " ".repeat(20_000),
+    "<!doctype html><body>" + "<!--x".repeat(4_000),
+    "<!doctype html><body>" + "<script>x".repeat(2_000),
+  ];
+  for (const text of probes) {
+    const t0 = performance.now();
+    const r = auditCopy({ text, facts: ["40ms"] });
+    const dt = performance.now() - t0;
+    assert.ok(dt < 250, `Expected linear-time audit (<250ms), took ${dt.toFixed(1)}ms`);
+    assert.ok(Number.isFinite(r.scores.overall));
+  }
+
+  // Comma directly preceding a percentage ("discount,100%") must still extract 100%
+  const commaPct = auditCopy({ text: "discount,100% off today", facts: ["Starter $19"] });
+  assert.ok(commaPct.findings.some((f) => f.id === "claim.ungrounded_number" && f.matched === "100%"));
+
+  // Multi-tier overlap priority (BLOCK > WARN > INFO) + self-closing <br/> and inline tags
+  const mixedHtml = `<!doctype html><body><p>Line 1<br/><a href="https://example.com">link</a></p><p>100% guaranteed results!</p></body>`;
+  const r = auditCopy({ text: mixedHtml, facts: ["$19"] });
+  assert.ok(r.normalizedText.includes("Line 1\nlink"));
+  const rendered = renderAuditHtml(r, "Priority Check");
+  assert.ok(rendered.includes("hl-block"));
+});
+
+test("Regression #27: Fixes unclosed-tag ReDoS, decimal-comma isolation, 4+ backtick fences, surrogate-safe JA slop, and script/comment ordering", () => {
+  // 1. Unclosed HTML tag ReDoS resistance (<50ms typical, <250ms guard)
+  for (const probe of [
+    "<div ".repeat(15_000),
+    "<!doctype ".repeat(15_000),
+    "</script><script ".repeat(15_000),
+    "<!doctype html><body>" + "<li ".repeat(15_000),
+  ]) {
+    const t0 = performance.now();
+    const r = auditCopy({ text: probe });
+    assert.ok(performance.now() - t0 < 250);
+    assert.ok(Number.isFinite(r.scores.overall));
+  }
+
+  // 2. Strict 3-digit comma grouping & decimal-comma list-item isolation
+  const listPct = auditCopy({
+    text: "Plans $19.99,50% off! Step 1,50% done. Margin 0.5,50% rate.",
+    facts: ["$19.99", "50%"],
+  });
+  assert.equal(listPct.counts.block, 0, `Unexpected fusion blocks: ${JSON.stringify(listPct.findings)}`);
+
+  const listSpecFail = auditCopy({ text: "Delay 1.5,20ms on SSD.", facts: ["1.5ms"] });
+  assert.ok(listSpecFail.findings.some((f) => f.id === "claim.ungrounded_number" && f.matched === "20ms"));
+  const listSpecPass = auditCopy({ text: "Delay 1.5,20ms on SSD.", facts: ["1.5,20-40ms"] });
+  assert.equal(listSpecPass.counts.block, 0);
+
+  const listScaleFail = auditCopy({ text: "Cost $19.99,500 users active.", facts: ["$19.99"] });
+  assert.ok(listScaleFail.findings.some((f) => f.id === "claim.ungrounded_number" && f.matched === "500 users"));
+  const listScalePass = auditCopy({ text: "Cost $19.99,500 users active.", facts: ["$19.99", "500 users"] });
+  assert.equal(listScalePass.counts.block, 0);
+
+  const verSpec = auditCopy({ text: "Version 2.1,100ms query.", facts: ["100ms"] });
+  assert.equal(verSpec.counts.block, 0);
+
+  // 3. Variable-length backtick fences (4+) and CommonMark inline code spans
+  const fourFence = auditCopy({
+    text: "````md\n```js\n100% guaranteed results!\n```\n````\nClean release notes.",
+    facts: ["$19"],
+  });
+  assert.equal(fourFence.counts.block, 0);
+  assert.equal(fourFence.counts.warn, 0);
+
+  const fourFenceTrailing = auditCopy({
+    text: "````md\n```js\n100% guaranteed!\n```\n````\n100% guaranteed results!",
+  });
+  assert.equal(fourFenceTrailing.counts.block, 1);
+
+  const fourInline = auditCopy({
+    text: "# Config\nUse ````config```` carefully. 100% guaranteed results!",
+  });
+  assert.equal(fourInline.counts.block, 1);
+
+  const twoInline = auditCopy({
+    text: "Run ``use `seamless` safely`` today.",
+    sourceKind: "markdown",
+  });
+  assert.equal(twoInline.counts.warn, 0);
+
+  // 4. Surrogate-pair safety in slop.ja.era_opener & renderAuditHtml
+  const jaEmoji = auditCopy({ text: "1234567890123🚀にさようなら", locale: "ja" });
+  const jaFinding = jaEmoji.findings.find((f) => f.id === "slop.ja.era_opener");
+  assert.ok(jaFinding, "Expected slop.ja.era_opener finding");
+  const checkWellFormed = (s: string) => {
+    const fn = (s as unknown as { isWellFormed?: () => boolean }).isWellFormed;
+    if (typeof fn === "function") return fn.call(s);
+    return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+  };
+  assert.equal(checkWellFormed(jaFinding.matched), true);
+  assert.equal(checkWellFormed(jaFinding.excerpt), true);
+  assert.equal(checkWellFormed(renderAuditHtml(jaEmoji, "JA Emoji")), true);
+
+  // 5. Script/comment interleaving & <!---> abrupt comment non-swallow
+  const scriptWithComment = auditCopy({
+    text: "<script>const x='<!--';</script><p>100% guaranteed results!</p><!-- end -->",
+  });
+  assert.ok(scriptWithComment.findings.some((f) => f.id === "compliance.en.ftc_guarantee"));
+
+  const commentWithScript = auditCopy({
+    text: "<!-- <script> --><p>100% guaranteed results!</p><!-- </script> -->",
+  });
+  assert.ok(commentWithScript.findings.some((f) => f.id === "compliance.en.ftc_guarantee"));
+
+  const bogusTripleDash = auditCopy({
+    text: "<!---><p>100% guaranteed results!</p>",
+  });
+  assert.ok(bogusTripleDash.findings.some((f) => f.id === "compliance.en.ftc_guarantee"));
 });

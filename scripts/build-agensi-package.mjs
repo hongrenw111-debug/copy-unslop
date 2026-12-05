@@ -68,6 +68,7 @@ const FEATURE_ACTION_VERB_RE =
 
 const EXTERNAL_URL_RE = /https?:\/\/[^\s)>"']+/i;
 const DISALLOWED_DIST_LINK_RE = /(?:github\.com\/hongrenw111-debug|github\.io)/i;
+const ALLOWED_PACKAGE_EXTENSIONS = new Set([".md", ".txt", ".json", ".js"]);
 
 const EXAMPLE_COPIES = [
   { srcDir: "01-en-saas-landing", prefix: "en-saas" },
@@ -164,7 +165,7 @@ Everything runs locally with Node.js 20+ and zero external packages, zero API ke
 Resolve the folder containing this \`SKILL.md\` as \`<skill-dir>\`, then invoke:
 
 \`\`\`bash
-node "<skill-dir>/scripts/copy-unslop.mjs" audit <draft-file> \\
+node "<skill-dir>/scripts/copy-unslop.js" audit <draft-file> \\
   --channel <landing|launch|social|ad|ecommerce> \\
   [--locale auto|en|zh|ja] \\
   [--facts facts.txt] \\
@@ -186,7 +187,7 @@ Do not eyeball copy quality and never fabricate replacement numbers. Always run 
 Save any verified specs, prices, measurements, or certifications the user gave you into \`facts.txt\` (one fact per line, or a JSON string array) and run:
 
 \`\`\`bash
-node "<skill-dir>/scripts/copy-unslop.mjs" audit draft.md --facts facts.txt --channel landing --json
+node "<skill-dir>/scripts/copy-unslop.js" audit draft.md --facts facts.txt --channel landing --json
 \`\`\`
 
 Exit codes:
@@ -218,7 +219,7 @@ Follow these hard rules while rewriting:
 Save the rewritten copy and run \`diff\`:
 
 \`\`\`bash
-node "<skill-dir>/scripts/copy-unslop.mjs" diff before.md after.md \\
+node "<skill-dir>/scripts/copy-unslop.js" diff before.md after.md \\
   --facts facts.txt --channel landing --html redline.html
 \`\`\`
 
@@ -234,7 +235,7 @@ Deliver the rewritten copy alongside the generated \`redline.html\` path (and op
 If your client prefers stdio MCP tools (\`copy_unslop_audit\`, \`copy_unslop_diff\`, \`copy_unslop_render_html\`), start the same bundled engine in MCP mode:
 
 \`\`\`bash
-node "<skill-dir>/scripts/copy-unslop.mjs" mcp
+node "<skill-dir>/scripts/copy-unslop.js" mcp
 \`\`\`
 
 ## Bundled References & Trilingual Examples
@@ -246,7 +247,7 @@ node "<skill-dir>/scripts/copy-unslop.mjs" mcp
 
 - Deterministic lexical, currency-isolated claim grounding, and ad-law rules reduce compliance risk and catch fabricated numbers, but passing \`copy-unslop\` is not legal advice and does not guarantee ad-platform approval.
 - Supported languages: English (\`en\`), Chinese (\`zh\`), and Japanese (\`ja\`).
-- Licensed under **GNU AGPL-3.0** (see bundled \`LICENSE\`).
+- Licensed under **GNU AGPL-3.0** (see bundled \`LICENSE.txt\`).
 `;
 }
 
@@ -263,9 +264,9 @@ function buildRulesQuickrefMd(version) {
 ## CLI Commands & Options
 
 \`\`\`bash
-node scripts/copy-unslop.mjs audit <file|-> [options]
-node scripts/copy-unslop.mjs diff <beforeFile> <afterFile> [options]
-node scripts/copy-unslop.mjs mcp
+node scripts/copy-unslop.js audit <file|-> [options]
+node scripts/copy-unslop.js diff <beforeFile> <afterFile> [options]
+node scripts/copy-unslop.js mcp
 \`\`\`
 
 | Flag | Values / Meaning |
@@ -304,15 +305,15 @@ node scripts/copy-unslop.mjs mcp
 
 \`\`\`bash
 # EN SaaS Landing Page
-node scripts/copy-unslop.mjs audit references/examples/en-saas-before.md \\
+node scripts/copy-unslop.js audit references/examples/en-saas-before.md \\
   --facts references/examples/en-saas-facts.txt --channel landing
 
 # ZH Xiaohongshu Skincare Note
-node scripts/copy-unslop.mjs audit references/examples/zh-xhs-before.md \\
+node scripts/copy-unslop.js audit references/examples/zh-xhs-before.md \\
   --facts references/examples/zh-xhs-facts.txt --channel social
 
 # JA E-Commerce Beauty Listing
-node scripts/copy-unslop.mjs audit references/examples/ja-ec-before.md \\
+node scripts/copy-unslop.js audit references/examples/ja-ec-before.md \\
   --facts references/examples/ja-ec-facts.txt --channel ecommerce
 \`\`\`
 `;
@@ -323,7 +324,7 @@ function buildListingPayload({ version, fileCount, totalBytes }) {
   const technicalDetails = [
     `Built for Claude Code, Codex, Antigravity, KimiCode, and any Agent Skills or stdio MCP client on Node.js 20+ (macOS, Linux, Windows).`,
     `Self-contained package footprint: ${fileCount} pure UTF-8 text files totaling ${totalBytes} bytes (${kbText} KB), zero node_modules, zero binaries, zero UTF-8 BOM.`,
-    `Entrypoint: scripts/copy-unslop.mjs loads compiled ESM modules in scripts/lib/ with an explicit scripts/lib/package.json ({"type":"module"}) so standalone execution outside any repository emits zero Node module warnings.`,
+    `Entrypoint: scripts/copy-unslop.js loads compiled ESM modules in scripts/lib/ under an explicit scripts/package.json ({"type":"module"}) so standalone execution outside any repository emits zero Node module warnings.`,
     `Commands: audit <file|->, diff <before> <after>, and mcp (stdio JSON-RPC 2.0 exposing copy_unslop_audit, copy_unslop_diff, copy_unslop_render_html).`,
     `Outputs: text summary, --json, self-contained XSS-safe --html interactive redlines, and --sarif / --format sarif (SARIF 2.1.0 with sanitized relative URIs, frontmatter-aware line/col offsets, and UTF-16 surrogate-safe excerpts).`,
     `Exit codes: 0 passed, 1 threshold exceeded (--fail-on block|warn|none), 2 usage/file error.`,
@@ -389,14 +390,14 @@ function buildListingPayload({ version, fileCount, totalBytes }) {
     technical_details: technicalDetails,
     usage_example: [
       "# 1. Audit a draft against approved product facts (outputs JSON)",
-      "node scripts/copy-unslop.mjs audit draft.md --facts facts.txt --channel landing --json",
+      "node scripts/copy-unslop.js audit draft.md --facts facts.txt --channel landing --json",
       "",
       "# 2. Generate a clickable Before/After HTML redline and SARIF report",
-      "node scripts/copy-unslop.mjs diff before.md after.md --facts facts.txt --channel landing --html redline.html --sarif copy-unslop.sarif",
+      "node scripts/copy-unslop.js diff before.md after.md --facts facts.txt --channel landing --html redline.html --sarif copy-unslop.sarif",
       "",
       "# 3. Audit Chinese Xiaohongshu or Japanese e-commerce copy directly",
-      "node scripts/copy-unslop.mjs audit references/examples/zh-xhs-before.md --facts references/examples/zh-xhs-facts.txt --channel social",
-      "node scripts/copy-unslop.mjs audit references/examples/ja-ec-before.md --facts references/examples/ja-ec-facts.txt --channel ecommerce",
+      "node scripts/copy-unslop.js audit references/examples/zh-xhs-before.md --facts references/examples/zh-xhs-facts.txt --channel social",
+      "node scripts/copy-unslop.js audit references/examples/ja-ec-before.md --facts references/examples/ja-ec-facts.txt --channel ecommerce",
     ].join("\n"),
     sample_input:
       "Audit references/examples/en-saas-before.md against references/examples/en-saas-facts.txt for our landing page, remove all AI slop and unverified claims, and generate a Before/After redline HTML report plus SARIF output.",
@@ -752,11 +753,19 @@ function validateListingAndPackage({ listingPath, outDir, pkgStats, expectedVers
   assert.ok(pkgStats.totalBytes < 5 * 1024 * 1024, `totalBytes ${pkgStats.totalBytes} must be < 5MB`);
   const relSet = new Set(pkgStats.files.map((f) => f.rel));
   assert.ok(relSet.has("SKILL.md"), "SKILL.md missing");
-  assert.ok(relSet.has("LICENSE"), "LICENSE missing");
-  assert.ok(relSet.has("scripts/copy-unslop.mjs"), "scripts/copy-unslop.mjs missing");
-  assert.ok(relSet.has("scripts/lib/package.json"), "scripts/lib/package.json missing");
+  assert.ok(relSet.has("LICENSE.txt"), "LICENSE.txt missing");
+  assert.equal(relSet.has("LICENSE"), false, "extensionless LICENSE is disallowed by Agensi");
+  assert.ok(relSet.has("scripts/copy-unslop.js"), "scripts/copy-unslop.js missing");
+  assert.equal(relSet.has("scripts/copy-unslop.mjs"), false, ".mjs entrypoint is disallowed by Agensi");
+  assert.ok(relSet.has("scripts/package.json"), "scripts/package.json missing");
+  assert.equal(relSet.has("scripts/lib/package.json"), false, "redundant scripts/lib/package.json should not be emitted");
   assert.ok(relSet.has("references/rules-quickref.md"), "references/rules-quickref.md missing");
   for (const f of pkgStats.files) {
+    const ext = path.posix.extname(f.rel);
+    assert.ok(
+      ext && ALLOWED_PACKAGE_EXTENSIONS.has(ext),
+      `Disallowed filename extension "${ext || "<none>"}" in packaged file: ${f.rel} (allowed: .md, .txt, .json, .js)`
+    );
     assert.equal(f.rel.includes("node_modules"), false, `Unexpected node_modules file: ${f.rel}`);
     assert.equal(f.rel.endsWith(".d.ts"), false, `Unexpected declaration file: ${f.rel}`);
     const hasBom = f.buf.length >= 3 && f.buf[0] === 0xef && f.buf[1] === 0xbb && f.buf[2] === 0xbf;
@@ -768,11 +777,34 @@ function validateListingAndPackage({ listingPath, outDir, pkgStats, expectedVers
         false,
         `Packaged doc "${f.rel}" must not contain off-platform distribution links`
       );
+      assert.equal(text.includes("copy-unslop.mjs"), false, `Packaged doc "${f.rel}" references stale copy-unslop.mjs`);
+      assert.equal(
+        text.includes("scripts/lib/package.json"),
+        false,
+        `Packaged doc "${f.rel}" references stale scripts/lib/package.json`
+      );
     }
   }
-  const libPkg = fs.readFileSync(path.join(outDir, "scripts/lib/package.json"), "utf8");
-  assert.equal(libPkg, '{"type":"module"}\n', 'scripts/lib/package.json must be exact {"type":"module"}\\n');
+  assert.equal(
+    payload.technical_details.includes("copy-unslop.mjs"),
+    false,
+    "technical_details references stale copy-unslop.mjs"
+  );
+  assert.equal(
+    payload.technical_details.includes("scripts/lib/package.json"),
+    false,
+    "technical_details references stale scripts/lib/package.json"
+  );
+  assert.equal(
+    payload.usage_example.includes("copy-unslop.mjs"),
+    false,
+    "usage_example references stale copy-unslop.mjs"
+  );
+  const scriptsPkg = fs.readFileSync(path.join(outDir, "scripts/package.json"), "utf8");
+  assert.equal(scriptsPkg, '{"type":"module"}\n', 'scripts/package.json must be exact {"type":"module"}\\n');
   const skillMd = fs.readFileSync(path.join(outDir, "SKILL.md"), "utf8");
+  assert.ok(skillMd.includes("scripts/copy-unslop.js"), "SKILL.md must reference scripts/copy-unslop.js");
+  assert.ok(skillMd.includes("LICENSE.txt"), "SKILL.md must reference LICENSE.txt");
   assert.match(skillMd, new RegExp(`^---\\n[\\s\\S]*?version:\\s*"?${expectedVersion.replace(/\./g, "\\.")}"?\\n[\\s\\S]*?---`));
 
   return payload;
@@ -795,7 +827,7 @@ function verifyInIsolatedSandbox(outDir, rootDir) {
     fs.cpSync(outDir, pkgCopy, { recursive: true });
     fs.mkdirSync(artifactsDir, { recursive: true });
 
-    const entry = path.join(pkgCopy, "scripts", "copy-unslop.mjs");
+    const entry = path.join(pkgCopy, "scripts", "copy-unslop.js");
     const cases = [
       { id: "EN", prefix: "en-saas", channel: "landing", expectedLocale: "en", expectedBlocks: 9 },
       { id: "ZH", prefix: "zh-xhs", channel: "social", expectedLocale: "zh", expectedBlocks: 13 },
@@ -930,7 +962,7 @@ function verifyInIsolatedSandbox(outDir, rootDir) {
     assert.equal(mcpAudit.counts.block, 1);
 
     // 6. Hostile parent-package isolation checks (cuts off any ancestor package.json lookup)
-    //    Verifies scripts/lib/package.json ({"type":"module"}) suppresses MODULE_TYPELESS_PACKAGE_JSON
+    //    Verifies scripts/package.json ({"type":"module"}) suppresses MODULE_TYPELESS_PACKAGE_JSON
     //    and prevents CommonJS parent packages from breaking ESM imports.
     for (const [label, pkgBody] of [
       ["typeless-host", "{}\n"],
@@ -944,7 +976,7 @@ function verifyInIsolatedSandbox(outDir, rootDir) {
       const check = spawnSync(
         process.execPath,
         [
-          path.join(hostSkill, "scripts", "copy-unslop.mjs"),
+          path.join(hostSkill, "scripts", "copy-unslop.js"),
           "audit",
           path.join(hostSkill, "references/examples/en-saas-after.md"),
           "--facts",
@@ -989,15 +1021,15 @@ export function buildAgensiPackage({
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
 
-  // 1. Standalone entry + compiled runtime JS + explicit ESM package.json
-  writeUtf8Lf(path.join(outDir, "scripts", "copy-unslop.mjs"), '#!/usr/bin/env node\nimport "./lib/cli.js";\n');
-  writeUtf8Lf(path.join(outDir, "scripts", "lib", "package.json"), '{"type":"module"}\n');
+  // 1. Standalone entry + explicit ESM scripts/package.json + compiled runtime JS
+  writeUtf8Lf(path.join(outDir, "scripts", "copy-unslop.js"), '#!/usr/bin/env node\nimport "./lib/cli.js";\n');
+  writeUtf8Lf(path.join(outDir, "scripts", "package.json"), '{"type":"module"}\n');
   const jsCount = copyCompiledJsTree(compiledSrcDir, path.join(outDir, "scripts", "lib"));
   assert.ok(jsCount >= 10, `Expected >=10 compiled JS runtime files, copied ${jsCount}`);
 
-  // 2. SKILL.md (with explicit version) + LICENSE
+  // 2. SKILL.md (with explicit version) + LICENSE.txt
   writeUtf8Lf(path.join(outDir, "SKILL.md"), buildStandaloneSkillMd(version));
-  writeUtf8Lf(path.join(outDir, "LICENSE"), fs.readFileSync(path.join(rootDir, "LICENSE"), "utf8"));
+  writeUtf8Lf(path.join(outDir, "LICENSE.txt"), fs.readFileSync(path.join(rootDir, "LICENSE"), "utf8"));
 
   // 3. References (rules quickref + EN/ZH/JA before/after/facts)
   writeUtf8Lf(path.join(outDir, "references", "rules-quickref.md"), buildRulesQuickrefMd(version));

@@ -99,6 +99,10 @@ test("Browser playground bundle runs in an isolated no-Node VM with exact engine
       htmlSource.includes(".split(/\\r\\n?|\\n/)"),
       "Playground parseFacts must handle standalone CR line endings"
     );
+    assert.ok(
+      htmlSource.includes("tierAccepted") && htmlSource.includes("snapStart"),
+      "Playground renderRedline must use O(K log K) 3-tier sweep with surrogate snapping"
+    );
 
     // Gate: checked-in examples/rendered/playground-engine.js & playground.html must match fresh build byte-for-byte (LF-normalized)
     const repoEnginePath = path.resolve("examples/rendered/playground-engine.js");

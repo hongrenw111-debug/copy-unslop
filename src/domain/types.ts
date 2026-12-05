@@ -151,16 +151,152 @@ export function foldFullWidthAscii(text: string): string {
   });
 }
 
+function maskInlineCodeSpansInLine(line: string): string {
+  if (!line.includes("`")) return line;
+  const runs: Array<{ start: number; len: number }> = [];
+  const lastStartByLen = new Map<number, number>();
+  let i = 0;
+  while (i < line.length) {
+    if (line.charCodeAt(i) === 96) {
+      const start = i;
+      while (i < line.length && line.charCodeAt(i) === 96) i += 1;
+      const len = i - start;
+      runs.push({ start, len });
+      lastStartByLen.set(len, start);
+    } else {
+      i += 1;
+    }
+  }
+  if (runs.length < 2) return line;
+
+  const out: string[] = [];
+  let cursor = 0;
+  let rIdx = 0;
+  while (rIdx < runs.length) {
+    const open = runs[rIdx]!;
+    if ((lastStartByLen.get(open.len) ?? -1) <= open.start) {
+      rIdx += 1;
+      continue;
+    }
+    let matchIdx = -1;
+    for (let j = rIdx + 1; j < runs.length; j += 1) {
+      if (runs[j]!.len === open.len) {
+        matchIdx = j;
+        break;
+      }
+    }
+    if (matchIdx === -1) {
+      rIdx += 1;
+      continue;
+    }
+    const close = runs[matchIdx]!;
+    const end = close.start + close.len;
+    if (open.start > cursor) out.push(line.slice(cursor, open.start));
+    out.push(" ".repeat(end - open.start));
+    cursor = end;
+    rIdx = matchIdx + 1;
+  }
+  if (cursor === 0) return line;
+  if (cursor < line.length) out.push(line.slice(cursor));
+  return out.join("");
+}
+
 /**
- * Replace characters inside Markdown fenced code blocks and inline code spans
- * with spaces (preserving newlines and exact 1:1 UTF-16 offsets) so docs quoting
- * examples or CLI flags do not trigger prose/compliance false positives.
+ * Replace characters inside Markdown fenced code blocks (>=3 backticks) and
+ * CommonMark inline code spans (matching N-to-N backticks on the line) with
+ * spaces (preserving newlines and exact 1:1 UTF-16 offsets) in O(N) time.
  */
 export function maskMarkdownNonProse(text: string): string {
-  const preserveNewlines = (m: string) => m.replace(/[^\n]/g, " ");
-  return text
-    .replace(/```[\s\S]*?```/g, preserveNewlines)
-    .replace(/`[^`\n]+`/g, preserveNewlines);
+  if (!text.includes("`")) return text;
+
+  const fences: Array<{ lineStart: number; lineEnd: number; len: number; isClosing: boolean }> = [];
+  let pos = 0;
+  while (pos <= text.length) {
+    const nl = text.indexOf("\n", pos);
+    const lineEnd = nl === -1 ? text.length : nl;
+    let p = pos;
+    while (p < lineEnd && (text.charCodeAt(p) === 32 || text.charCodeAt(p) === 9)) p += 1;
+    if (p < lineEnd && text.charCodeAt(p) === 96) {
+      const tickStart = p;
+      while (p < lineEnd && text.charCodeAt(p) === 96) p += 1;
+      const len = p - tickStart;
+      if (len >= 3) {
+        let restOnlyWs = true;
+        let restHasTick = false;
+        for (let k = p; k < lineEnd; k += 1) {
+          const c = text.charCodeAt(k);
+          if (c === 96) {
+            restHasTick = true;
+            restOnlyWs = false;
+            break;
+          }
+          if (c !== 32 && c !== 9) restOnlyWs = false;
+        }
+        if (!restHasTick) {
+          fences.push({ lineStart: pos, lineEnd, len, isClosing: restOnlyWs });
+        }
+      }
+    }
+    if (nl === -1) break;
+    pos = nl + 1;
+  }
+
+  const fenceRanges: Array<{ start: number; end: number }> = [];
+  if (fences.length >= 2) {
+    const maxCloseAfter = new Array<number>(fences.length).fill(0);
+    for (let i = fences.length - 2; i >= 0; i -= 1) {
+      const next = fences[i + 1]!;
+      maxCloseAfter[i] = Math.max(maxCloseAfter[i + 1]!, next.isClosing ? next.len : 0);
+    }
+    let i = 0;
+    while (i < fences.length) {
+      const open = fences[i]!;
+      if (maxCloseAfter[i]! < open.len) {
+        i += 1;
+        continue;
+      }
+      let closeIdx = -1;
+      for (let j = i + 1; j < fences.length; j += 1) {
+        if (fences[j]!.isClosing && fences[j]!.len >= open.len) {
+          closeIdx = j;
+          break;
+        }
+      }
+      if (closeIdx === -1) {
+        i += 1;
+        continue;
+      }
+      fenceRanges.push({ start: open.lineStart, end: fences[closeIdx]!.lineEnd });
+      i = closeIdx + 1;
+    }
+  }
+
+  const maskPlainChunk = (chunk: string): string => {
+    if (!chunk.includes("`")) return chunk;
+    const lines = chunk.split("\n");
+    for (let li = 0; li < lines.length; li += 1) {
+      lines[li] = maskInlineCodeSpansInLine(lines[li]!);
+    }
+    return lines.join("\n");
+  };
+
+  if (fenceRanges.length === 0) {
+    return maskPlainChunk(text);
+  }
+
+  const out: string[] = [];
+  let cursor = 0;
+  for (const r of fenceRanges) {
+    if (r.start > cursor) {
+      out.push(maskPlainChunk(text.slice(cursor, r.start)));
+    }
+    out.push(text.slice(r.start, r.end).replace(/[^\n]/g, " "));
+    cursor = r.end;
+  }
+  if (cursor < text.length) {
+    out.push(maskPlainChunk(text.slice(cursor)));
+  }
+  return out.join("");
 }
 
 /**

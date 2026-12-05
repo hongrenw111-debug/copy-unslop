@@ -162,49 +162,140 @@ function resolvePriceCurrency(token: string, localeHint: Locale): string {
   return "price";
 }
 
+const NUM_SCAN_RE = /(?<![\d.])(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/g;
+const PCT_TAIL_RE = /\s*%/y;
+const MULT_TAIL_RE = /(?:x\b|倍)/iy;
+const PRICE_SUFFIX_TAIL_RE = /\s*(?:元|块钱|円|(?:usd|jpy|cny|eur|gbp)\b)/iy;
+const SCALE_TAIL_RE =
+  /(\s*(?:k|K|M|万|億)?\+?)\s*(?:[A-Za-z-]+\s+){0,2}(?:(?:teams?|companies|users?|customers?|brands?|developers?|organizations?)\b|用户|人(?:使用|选择|好评)?|社|名)/y;
+const SPEC_TAIL_RE =
+  /(?:\s*|-)(?:(ml|mL|mg|kg|g|Hz|kHz|mAh|ms|MB\/s|GB\/s|MB|GB|TB|W|mm|cm|nm|dB|hours?|hrs?|h|minutes?|mins?|min|seconds?|secs?|sec|s|days?|day)\b|(℃|小时|分钟|天|周|个月|年|時間|日間|分|秒|粒|条|片|颗|张|支(?!持|付|配|架|撑|柱|离|线|出|援|招)|瓶|罐|套|款|节))/y;
+
 function extractNumericClaims(rawText: string, locale: Locale): ExtractedClaim[] {
   const text = foldFullWidthAscii(rawText);
   const claims: ExtractedClaim[] = [];
   let m: RegExpExecArray | null;
 
-  // 1. Percentages
-  const pctRe = /\d[\d,]*(?:\.\d+)?\s*%/g;
-  while ((m = pctRe.exec(text)) !== null) {
-    const num = cleanNum(m[0].replace(/[\s%]/g, ""));
-    claims.push({
-      raw: rawText.slice(m.index, m.index + m[0].length),
-      canonical: `pct:${num}`,
-      start: m.index,
-      end: m.index + m[0].length,
-      kind: "percentage",
-      highRiskWithoutFacts: true,
-    });
+  // 1-2 & 3b & 5 & 6: Single-pass O(N) number scan with strict 3-digit comma grouping
+  // prevents "$19.99,50%" / "Step 1,50%" / "1.5,20ms" fusion and quadratic backtracking.
+  NUM_SCAN_RE.lastIndex = 0;
+  while ((m = NUM_SCAN_RE.exec(text)) !== null) {
+    const rawNum = m[0];
+    const start = m.index;
+    const end = start + rawNum.length;
+    const prevCh = start > 0 ? text[start - 1]! : "";
+    const hasIdentPrev = /[A-Za-z0-9.]/.test(prevCh);
+
+    // 1. Percentages
+    PCT_TAIL_RE.lastIndex = end;
+    const pctHit = PCT_TAIL_RE.exec(text);
+    if (pctHit) {
+      const fullEnd = end + pctHit[0].length;
+      claims.push({
+        raw: rawText.slice(start, fullEnd),
+        canonical: `pct:${cleanNum(rawNum)}`,
+        start,
+        end: fullEnd,
+        kind: "percentage",
+        highRiskWithoutFacts: true,
+      });
+    }
+
+    // 3b. Suffix Prices (159元, 8,900円, 19 USD)
+    PRICE_SUFFIX_TAIL_RE.lastIndex = end;
+    const priceHit = PRICE_SUFFIX_TAIL_RE.exec(text);
+    if (priceHit) {
+      const fullEnd = end + priceHit[0].length;
+      const matchedText = text.slice(start, fullEnd);
+      const currency = resolvePriceCurrency(matchedText, locale);
+      claims.push({
+        raw: rawText.slice(start, fullEnd),
+        canonical: `${currency}:${cleanNum(rawNum)}`,
+        start,
+        end: fullEnd,
+        kind: "price",
+        highRiskWithoutFacts: false,
+      });
+    }
+
+    if (!hasIdentPrev) {
+      // 2. Multipliers (3x, 10x, 3倍) — avoid spaced dimension "1920 x 1080" or "2 x USB-C"
+      MULT_TAIL_RE.lastIndex = end;
+      const multHit = MULT_TAIL_RE.exec(text);
+      if (multHit) {
+        const num = cleanNum(rawNum);
+        if (num !== "1") {
+          const fullEnd = end + multHit[0].length;
+          claims.push({
+            raw: rawText.slice(start, fullEnd),
+            canonical: `mult:${num}`,
+            start,
+            end: fullEnd,
+            kind: "multiplier",
+            highRiskWithoutFacts: true,
+          });
+        }
+      }
+
+      // 5. Large customer/user scale claims (50,000+ engineering teams, 500 users, 10万+用户)
+      SCALE_TAIL_RE.lastIndex = end;
+      const scaleHit = SCALE_TAIL_RE.exec(text);
+      if (scaleHit) {
+        const numWithUnit = `${rawNum}${scaleHit[1] ?? ""}`;
+        const digitsOnly = Number(numWithUnit.replace(/[^0-9.]/g, ""));
+        const hasBigUnit = /[kKmM万億]/.test(numWithUnit);
+        if (hasBigUnit || digitsOnly >= 100) {
+          const fullEnd = end + scaleHit[0].length;
+          claims.push({
+            raw: rawText.slice(start, fullEnd),
+            canonical: canonicalScaleNumber(numWithUnit),
+            start,
+            end: fullEnd,
+            kind: "scale",
+            highRiskWithoutFacts: true,
+          });
+        }
+      }
+
+      // 6. Technical & duration spec units with hyphenated compound support (30-day, 24-hour)
+      SPEC_TAIL_RE.lastIndex = end;
+      const specHit = SPEC_TAIL_RE.exec(text);
+      if (specHit) {
+        const rawUnit = specHit[1] ?? specHit[2] ?? "";
+        const fullEnd = end + specHit[0].length;
+        const after = text.slice(fullEnd, fullEnd + 16);
+        const before = text.slice(Math.max(0, start - 8), start);
+
+        const skipYear = rawUnit === "年" && /^(?:19|20)\d{2}$/.test(rawNum);
+        const skipOrdinal = start > 0 && text[start - 1] === "第";
+        const skipSingularClf = rawNum === "1" && SINGULAR_ZH_CLASSIFIERS.has(rawUnit);
+        const skipStreetW = rawUnit === "W" && /^\s+[A-Z][a-z]+/.test(after);
+        const skipSecondHalf = (rawUnit === "second" || rawUnit === "Second") && /^(?:19|20)\d{2}$/.test(rawNum);
+        const skipZhFen = rawUnit === "分" && locale === "zh";
+        const skipRatingFen = rawUnit === "分" && /(?:评分|得分|满分|打分)/.test(before);
+
+        if (!skipYear && !skipOrdinal && !skipSingularClf && !skipStreetW && !skipSecondHalf && !skipZhFen && !skipRatingFen) {
+          claims.push({
+            raw: rawText.slice(start, fullEnd),
+            canonical: `spec:${cleanNum(rawNum)}${normalizeUnit(rawUnit)}`,
+            start,
+            end: fullEnd,
+            kind: "spec",
+            highRiskWithoutFacts: false,
+          });
+        }
+      }
+    }
   }
 
-  // 2. Multipliers (3x, 10x, 3倍) — avoid spaced dimension "1920 x 1080" or "2 x USB-C"
-  const multRe = /(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)(?:x\b|倍)/gi;
-  while ((m = multRe.exec(text)) !== null) {
-    const num = cleanNum(m[1] ?? "");
-    if (num === "1") continue;
-    claims.push({
-      raw: rawText.slice(m.index, m.index + m[0].length),
-      canonical: `mult:${num}`,
-      start: m.index,
-      end: m.index + m[0].length,
-      kind: "multiplier",
-      highRiskWithoutFacts: true,
-    });
-  }
-
-  // 3. Prices with distinct currency identity
+  // 3a. Prefix & cue Prices with distinct currency identity
   const pricePatterns = [
-    /(?:\$|¥|￥|€|£)\s*\d[\d,]*(?:\.\d+)?/g,
-    /\d[\d,]*(?:\.\d+)?\s*(?:元|块钱|円|(?:usd|jpy|cny|eur|gbp)\b)/gi,
-    /(?:仅需?|只要|到手|售价|定价|券后|立减|直降|满)\s*\d[\d,]*(?:\.\d+)?\s*块(?![状头地石肉糖砖饼布板])/g,
+    /(?:\$|¥|￥|€|£)\s*(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/g,
+    /(?:仅需?|只要|到手|售价|定价|券后|立减|直降|满)\s*(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?\s*块(?![状头地石肉糖砖饼布板])/g,
   ];
   for (const re of pricePatterns) {
     while ((m = re.exec(text)) !== null) {
-      const n = m[0].match(/\d[\d,]*(?:\.\d+)?/);
+      const n = m[0].match(/(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/);
       if (!n) continue;
       const currency = resolvePriceCurrency(m[0], locale);
       claims.push({
@@ -245,58 +336,6 @@ function extractNumericClaims(rawText: string, locale: Locale): ExtractedClaim[]
     });
   }
 
-  // 5. Large customer/user scale claims (50,000+ engineering teams, 500 users, 10万+用户)
-  const scaleRe =
-    /(?<![A-Za-z0-9.])(\d[\d,]*(?:\.\d+)?\s*(?:k|K|M|万|億)?\+?)\s*(?:[A-Za-z-]+\s+){0,2}(?:(?:teams?|companies|users?|customers?|brands?|developers?|organizations?)\b|用户|人(?:使用|选择|好评)?|社|名)/g;
-  while ((m = scaleRe.exec(text)) !== null) {
-    const rawNum = m[1] ?? "";
-    const digitsOnly = Number(rawNum.replace(/[^0-9.]/g, ""));
-    const hasBigUnit = /[kKmM万億]/.test(rawNum);
-    if (!hasBigUnit && digitsOnly < 100) continue;
-    claims.push({
-      raw: rawText.slice(m.index, m.index + m[0].length),
-      canonical: canonicalScaleNumber(rawNum),
-      start: m.index,
-      end: m.index + m[0].length,
-      kind: "scale",
-      highRiskWithoutFacts: true,
-    });
-  }
-
-  // 6. Technical & duration spec units with strict ASCII word boundaries & hyphenated compound support (30-day, 24-hour)
-  const specRe =
-    /(?<![A-Za-z0-9.])(\d[\d,]*(?:\.\d+)?)(?:\s*|-)(?:(ml|mL|mg|kg|g|Hz|kHz|mAh|ms|MB\/s|GB\/s|MB|GB|TB|W|mm|cm|nm|dB|hours?|hrs?|h|minutes?|mins?|min|seconds?|secs?|sec|s|days?|day)\b|(℃|小时|分钟|天|周|个月|年|時間|日間|分|秒|粒|条|片|颗|张|支(?!持|付|配|架|撑|柱|离|线|出|援|招)|瓶|罐|套|款|节))/g;
-  while ((m = specRe.exec(text)) !== null) {
-    const rawNum = m[1] ?? "";
-    const rawUnit = m[2] ?? m[3] ?? "";
-    const index = m.index;
-    const end = index + m[0].length;
-    const after = text.slice(end, end + 16);
-    const before = text.slice(Math.max(0, index - 8), index);
-
-    if (rawUnit === "年" && /^(?:19|20)\d{2}$/.test(rawNum)) continue;
-    if (index > 0 && text[index - 1] === "第") continue;
-    if (rawNum === "1" && SINGULAR_ZH_CLASSIFIERS.has(rawUnit)) continue;
-
-    // Avoid street addresses ("100 W Main St") and ordinals ("2025 second half")
-    if (rawUnit === "W" && /^\s+[A-Z][a-z]+/.test(after)) continue;
-    if ((rawUnit === "second" || rawUnit === "Second") && /^(?:19|20)\d{2}$/.test(rawNum)) continue;
-
-    // In Chinese text, standalone "分" after rating cues ("评分9.8分") is a score, not minutes
-    if (rawUnit === "分" && locale === "zh") continue;
-    if (rawUnit === "分" && /(?:评分|得分|满分|打分)/.test(before)) continue;
-
-    const canonical = `spec:${cleanNum(rawNum)}${normalizeUnit(rawUnit)}`;
-    claims.push({
-      raw: rawText.slice(index, end),
-      canonical,
-      start: index,
-      end,
-      kind: "spec",
-      highRiskWithoutFacts: false,
-    });
-  }
-
   // 7. SPF / PA sunscreen ratings
   const spfRe = /\bSPF\s*\d+\+?|\bPA\+{1,4}/gi;
   while ((m = spfRe.exec(text)) !== null) {
@@ -329,7 +368,7 @@ function buildFactTokenSet(facts: readonly string[], locale: Locale): Set<string
 
   // Expand explicit numeric ranges like "40ms to 120ms", "6-8 hours", "2-3滴"
   const rangeRe =
-    /(\d[\d,]*(?:\.\d+)?)\s*(?:[-~—–至]|to)\s*(\d[\d,]*(?:\.\d+)?)\s*(?:(ml|mL|mg|kg|g|Hz|kHz|mAh|ms|MB|GB|TB|W|mm|cm|nm|dB|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|days?|%|x)\b|(℃|小时|分钟|秒|天|時間|分|日間|倍))/gi;
+    /(?<![\d.])((?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?)\s*(?:[-~—–至]|to)\s*((?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?)\s*(?:(ml|mL|mg|kg|g|Hz|kHz|mAh|ms|MB|GB|TB|W|mm|cm|nm|dB|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|days?|x)\b|(%|℃|小时|分钟|秒|天|時間|分|日間|倍))/gi;
   let m: RegExpExecArray | null;
   while ((m = rangeRe.exec(folded)) !== null) {
     const n1 = cleanNum(m[1] ?? "");
