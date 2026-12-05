@@ -147,15 +147,17 @@ function loadPresets(examplesDir) {
     }
     const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
     const factsPath = path.join(dir, "facts.txt");
-    const factsText = fs.existsSync(factsPath) ? fs.readFileSync(factsPath, "utf8").trim() : "";
+    const factsText = fs.existsSync(factsPath)
+      ? fs.readFileSync(factsPath, "utf8").replace(/\r\n?/g, "\n").trim()
+      : "";
     presets.push({
       slug: entry.name,
       title: meta.title,
       summary: meta.summary,
       locale: meta.locale ?? "auto",
       channel: meta.channel ?? "landing",
-      before: fs.readFileSync(beforePath, "utf8"),
-      after: fs.readFileSync(afterPath, "utf8"),
+      before: fs.readFileSync(beforePath, "utf8").replace(/\r\n?/g, "\n"),
+      after: fs.readFileSync(afterPath, "utf8").replace(/\r\n?/g, "\n"),
       factsText,
     });
   }

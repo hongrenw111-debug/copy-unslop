@@ -322,12 +322,14 @@ function main(): void {
     parsed = parseArgv(process.argv.slice(2));
   } catch (err) {
     console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
   if (parsed.flags.help || !parsed.command) {
     console.log(HELP_TEXT);
-    process.exit(0);
+    process.exitCode = 0;
+    return;
   }
 
   try {
@@ -348,7 +350,8 @@ function main(): void {
       const examplesDir = typeof parsed.flags.examples === "string" ? parsed.flags.examples : "examples";
       const outDir = typeof parsed.flags.out === "string" ? parsed.flags.out : path.join(examplesDir, "rendered");
       runShowcase(examplesDir, outDir);
-      process.exit(0);
+      process.exitCode = 0;
+      return;
     }
 
     const locale = validateLocale(parsed.flags.locale);
@@ -387,7 +390,8 @@ function main(): void {
       } else {
         printAuditSummary(report);
       }
-      process.exit(exceedsThreshold(report, failOn) ? 1 : 0);
+      process.exitCode = exceedsThreshold(report, failOn) ? 1 : 0;
+      return;
     }
 
     if (parsed.command === "diff") {
@@ -414,13 +418,15 @@ function main(): void {
       } else {
         printDiffSummary(diff);
       }
-      process.exit(exceedsThreshold(diff.after, failOn) ? 1 : 0);
+      process.exitCode = exceedsThreshold(diff.after, failOn) ? 1 : 0;
+      return;
     }
 
     throw new Error(`Unknown command "${parsed.command}". Run --help for usage.`);
   } catch (err) {
     console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 }
 
