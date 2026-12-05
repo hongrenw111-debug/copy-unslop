@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   auditCopy,
   compareCopy,
+  detectSourceKind,
   renderAuditHtml,
   renderAuditSarif,
   renderDiffHtml,
@@ -489,6 +490,210 @@ test("Regression #21: action.yml handles >1MiB JSON output cleanly and gates SAR
       encoding: "utf8",
     });
     assert.equal(dashRun.status, 1, dashRun.stderr);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("Regression #22: UTF-8 BOM + YAML frontmatter/facts, standalone CR, POSIX -- separator, and action.yml env hardening", () => {
+  // 1. UTF-8 BOM + YAML frontmatter preserves exact SARIF line coordinates
+  const bomMd = "\uFEFF---\ntitle: Launch\n---\n\n100% guaranteed results!\n";
+  const bomReport = auditCopy({ text: bomMd, locale: "en" });
+  assert.equal(bomReport.sourceKind, "markdown");
+  assert.equal(bomReport.sourceLineOffset, 4);
+  const bomSarif = JSON.parse(renderAuditSarif(bomReport, { uri: "bom.md" }));
+  assert.equal(bomSarif.runs[0].results[0].locations[0].physicalLocation.region.startLine, 5);
+
+  // 2. Standalone CR line endings normalize cleanly
+  const crReport = auditCopy({ text: "Line one.\r100% guaranteed results!\r", locale: "en" });
+  assert.equal(crReport.findings[0]?.line, 2);
+
+  // 3. CLI handles UTF-8 BOM in facts.json and POSIX -- end-of-options for dash-prefixed filenames
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "copy-unslop-bom-"));
+  try {
+    const dashFile = path.join(tmp, "--draft.md");
+    const bomFacts = path.join(tmp, "facts.json");
+    fs.writeFileSync(dashFile, "\uFEFFStarter plan costs $19/month.\n", "utf8");
+    fs.writeFileSync(bomFacts, '\uFEFF["Starter plan costs $19/month"]', "utf8");
+    const res = spawnSync(
+      process.execPath,
+      [path.resolve("dist/src/cli.js"), "audit", `--facts=${bomFacts}`, "--json", "--", "--draft.md"],
+      { cwd: tmp, encoding: "utf8" }
+    );
+    assert.equal(res.status, 0, res.stderr);
+    const parsed = JSON.parse(res.stdout);
+    assert.equal(parsed.counts.block, 0);
+    assert.equal(parsed.scores.shippable, true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  // 4. action.yml step 1 avoids raw github.action_path interpolation inside bash run
+  const yml = fs.readFileSync(path.resolve("action.yml"), "utf8");
+  assert.ok(!yml.includes('npm --prefix "${{ github.action_path }}"'));
+  assert.ok(yml.includes('args.push("--", inputFile)'));
+  assert.ok(yml.includes("--include=dev"));
+});
+
+test("Regression #23: CLI rejects unknown short flags, --html -h, invalid command flags/positionals, and splits CR-only facts.txt", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "copy-unslop-cli-strict-"));
+  try {
+    const f1 = path.join(tmp, "a.md");
+    const f2 = path.join(tmp, "b.md");
+    const crFacts = path.join(tmp, "facts-cr.txt");
+    fs.writeFileSync(f1, "Starter plan costs $19/month.\n", "utf8");
+    fs.writeFileSync(f2, "Starter plan costs $9/month.\n", "utf8");
+    fs.writeFileSync(crFacts, "# comment $9/month\rStarter plan costs $19/month\r# 10x faster", "utf8");
+
+    // Unknown short flags rejected with exit 2
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "audit", f1, "-x"], { cwd: tmp }).status, 2);
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "audit", f1, "-j"], { cwd: tmp }).status, 2);
+
+    // --html -h rejected and must NOT write a "-h" file
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "audit", f1, "--html", "-h"], { cwd: tmp }).status, 2);
+    assert.equal(fs.existsSync(path.join(tmp, "-h")), false);
+
+    // Per-command flag validation & exact positional count
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "showcase", "--json"], { cwd: tmp }).status, 2);
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "showcase", "extra"], { cwd: tmp }).status, 2);
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "mcp", "--locale", "en"], { cwd: tmp }).status, 2);
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "mcp", "extra"], { cwd: tmp }).status, 2);
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "audit", f1, "--out", tmp], { cwd: tmp }).status, 2);
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "audit", f1, f2], { cwd: tmp }).status, 2);
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "diff", f1], { cwd: tmp }).status, 2);
+    assert.equal(spawnSync(process.execPath, [CLI_PATH, "diff", f1, f2, f1], { cwd: tmp }).status, 2);
+
+    // CR-only facts.txt: approved $19 passes, commented-out $9 still BLOCKs
+    const cleanRun = spawnSync(
+      process.execPath,
+      [CLI_PATH, "audit", f1, "--facts", crFacts, "--json"],
+      { cwd: tmp, encoding: "utf8" }
+    );
+    assert.equal(cleanRun.status, 0, cleanRun.stderr);
+    assert.deepEqual(JSON.parse(cleanRun.stdout).facts, ["Starter plan costs $19/month"]);
+
+    const blockedRun = spawnSync(
+      process.execPath,
+      [CLI_PATH, "audit", f2, "--facts", crFacts, "--json"],
+      { cwd: tmp, encoding: "utf8" }
+    );
+    assert.equal(blockedRun.status, 1, blockedRun.stderr);
+    assert.ok(JSON.parse(blockedRun.stdout).counts.block >= 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("Regression #24: BOM detectSourceKind, strict YAML frontmatter vs horizontal rules, and HTML doctype/head stripping with exact SARIF lines", () => {
+  // 1. detectSourceKind strips leading UTF-8 BOM directly
+  assert.equal(detectSourceKind("\uFEFF---\ntitle: Launch\n---\nHello"), "markdown");
+  assert.equal(detectSourceKind("\uFEFF<!doctype html><html><body>Hi</body></html>"), "html");
+
+  // 2. Horizontal-rule Markdown must NOT be swallowed as frontmatter
+  const hrDoc = "---\n# Promo\n100% guaranteed results!\n---\nClean footer.\n";
+  const hrReport = auditCopy({ text: hrDoc, locale: "en" });
+  assert.equal(hrReport.sourceKind, "markdown");
+  assert.ok(hrReport.findings.some((f) => f.id === "compliance.en.ftc_guarantee"));
+  assert.ok(hrReport.counts.block >= 1);
+
+  // 3. Empty YAML frontmatter strips cleanly with exact SARIF line mapping
+  const emptyFm = "---\n---\n100% guaranteed results!\n";
+  const emptyFmReport = auditCopy({ text: emptyFm, locale: "en" });
+  assert.equal(emptyFmReport.sourceKind, "markdown");
+  const emptyFmSarif = JSON.parse(renderAuditSarif(emptyFmReport, { uri: "empty-fm.md" }));
+  assert.equal(emptyFmSarif.runs[0].results[0].locations[0].physicalLocation.region.startLine, 3);
+
+  // 4. 12-line HTML strips <!doctype> and <head> completely and maps SARIF startLine/endLine to exact raw HTML lines
+  const html12 = [
+    "<!doctype html>", // L1
+    "<html lang=\"en\">", // L2
+    "<head>", // L3
+    "  <meta charset=\"utf-8\" />", // L4
+    "  <title>100% Guaranteed Title</title>", // L5
+    "  <style>.hero { color: red; }</style>", // L6
+    "</head>", // L7
+    "<body>", // L8
+    "  <h1>TraceBox Specs</h1>", // L9
+    "  <p>100% guaranteed results for every team!</p>", // L10
+    "</body>", // L11
+    "</html>", // L12
+  ].join("\n");
+  const htmlReport = auditCopy({ text: html12, locale: "en" });
+  assert.equal(htmlReport.sourceKind, "html");
+  assert.ok(!htmlReport.normalizedText.includes("doctype"));
+  assert.ok(!htmlReport.normalizedText.includes("100% Guaranteed Title"));
+  assert.ok(htmlReport.normalizedText.includes("TraceBox Specs"));
+  const htmlSarif = JSON.parse(renderAuditSarif(htmlReport, { uri: "landing.html" }));
+  assert.ok(htmlSarif.runs[0].results.length >= 1);
+  assert.ok(htmlSarif.runs[0].results.some((r: { ruleId: string }) => r.ruleId === "compliance.en.ftc_guarantee"));
+  for (const res of htmlSarif.runs[0].results) {
+    const region = res.locations[0].physicalLocation.region;
+    assert.equal(region.startLine, 10);
+    assert.equal(region.endLine, 10);
+  }
+});
+
+test("Regression #25: action.yml trims whitespace inputs cleanly and handles malformed stdout via try/catch", () => {
+  const yml = fs.readFileSync(path.resolve("action.yml"), "utf8");
+  const m = yml.match(/node -e '([\s\S]*?)'\r?\n\r?\n/);
+  assert.ok(m && m[1], "Expected embedded node runner in action.yml");
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "copy-unslop-act25-"));
+  try {
+    const cleanFile = path.join(tmp, "clean.md");
+    const ghOut = path.join(tmp, "gh_out.txt");
+    fs.writeFileSync(cleanFile, "Runs locally on Linux, macOS, and Windows.\n", "utf8");
+
+    // Whitespace-only optional inputs must not trigger empty-value CLI errors
+    const wsRun = spawnSync(process.execPath, ["-e", m[1]], {
+      env: {
+        ...process.env,
+        ACTION_PATH: process.cwd(),
+        GITHUB_OUTPUT: ghOut,
+        INPUT_FILE: `  ${cleanFile}  `,
+        INPUT_LOCALE: " en ",
+        INPUT_CHANNEL: " landing ",
+        INPUT_FAIL_ON: " block ",
+        INPUT_FACTS: "   ",
+        INPUT_FORBIDDEN: "   ",
+        INPUT_SARIF_FILE: "   ",
+        INPUT_HTML_FILE: "   ",
+      },
+      encoding: "utf8",
+    });
+    assert.equal(wsRun.status, 0, wsRun.stderr);
+    const outText = fs.readFileSync(ghOut, "utf8");
+    assert.ok(outText.includes("shippable=true"));
+    assert.ok(outText.includes("sarif_generated=false"));
+
+    // Malformed JSON stdout from a broken CLI must be caught gracefully and emit sarif_generated=false
+    const fakeAction = path.join(tmp, "fake-action");
+    fs.mkdirSync(path.join(fakeAction, "dist", "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(fakeAction, "dist", "src", "cli.js"),
+      'console.log("NOT_VALID_JSON");\n',
+      "utf8"
+    );
+    const ghOut2 = path.join(tmp, "gh_out2.txt");
+    const badJsonRun = spawnSync(process.execPath, ["-e", m[1]], {
+      env: {
+        ...process.env,
+        ACTION_PATH: fakeAction,
+        GITHUB_OUTPUT: ghOut2,
+        INPUT_FILE: cleanFile,
+        INPUT_LOCALE: "en",
+        INPUT_CHANNEL: "landing",
+        INPUT_FAIL_ON: "block",
+        INPUT_FACTS: "",
+        INPUT_FORBIDDEN: "",
+        INPUT_SARIF_FILE: "",
+        INPUT_HTML_FILE: "",
+      },
+      encoding: "utf8",
+    });
+    assert.equal(badJsonRun.status, 2);
+    assert.ok(badJsonRun.stderr.includes("invalid JSON stdout"));
+    assert.ok(fs.readFileSync(ghOut2, "utf8").includes("sarif_generated=false"));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

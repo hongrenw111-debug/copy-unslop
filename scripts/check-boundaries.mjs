@@ -18,25 +18,34 @@ const TOP_LEVEL_ALLOWED = new Set(["domain", "ingest", "rules", "engine", "repor
 const IMPORT_RE = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
 
 const LEAK_PATTERNS = [
-  { name: "windows-user-path", re: /[A-Za-z]:\\Users\\[^\s"'`]+/g },
-  { name: "windows-drive-project", re: /D:\\projects\\[^\s"'`]+/gi },
-  { name: "local-proxy-port", re: /127\.0\.0\.1:83\d\d/g },
-  { name: "api-key-literal", re: /\bsk-[A-Za-z0-9]{20,}\b/g },
+  { name: "windows-user-path", re: /[A-Za-z]:[\\/]+Users[\\/]+[^\s"'`]+/g },
+  { name: "windows-drive-local-dir", re: /D:[\\/]+(?:projects|tools|tmp)[\\/]+[^\s"'`]+/gi },
+  { name: "local-proxy-port", re: /(?:127\.0\.0\.1|localhost):(?:83\d\d|789\d)\b/g },
+  { name: "api-key-literal", re: /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}\b/g },
+  { name: "github-token-literal", re: /\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})\b/g },
+  { name: "private-mirror-registry", re: /https?:\/\/(?:registry\.npmmirror\.com|registry\.npm\.taobao\.org|npm\.taobao\.org)\b/gi },
 ];
 
-function walkFiles(dir, exts) {
+const SYNTHETIC_TEST_USER_PATH_RE = /^[A-Za-z]:[\\/]+Users[\\/]+alice[\\/]+secret(?:-repo)?[\\/]+/i;
+
+function walkFiles(dir, exts, { skipDist = true } = {}) {
   const results = [];
   if (!fs.existsSync(dir)) return results;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") continue;
+    if (entry.name === "node_modules" || entry.name === ".git") continue;
+    if (skipDist && entry.name === "dist") continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      results.push(...walkFiles(full, exts));
-    } else if (exts.some((ext) => entry.name.endsWith(ext))) {
+      results.push(...walkFiles(full, exts, { skipDist }));
+    } else if (!exts || exts.some((ext) => entry.name.endsWith(ext))) {
       results.push(full);
     }
   }
   return results;
+}
+
+function hasUtf8Bom(buf) {
+  return buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
 }
 
 const errors = [];
@@ -78,23 +87,75 @@ for (const file of srcFiles) {
   }
 }
 
-// 2. Enforce zero local-path or secret leakage across public repo files
-const scanDirs = ["src", "skills", "examples", "bench", ".claude-plugin", ".codex-plugin", ".gemini-plugin", "docs"];
-const scanFiles = [
-  ...scanDirs.flatMap((d) => walkFiles(path.join(ROOT, d), [".ts", ".js", ".mjs", ".md", ".json", ".html", ".txt"])),
-  ...["README.md", "README.zh-CN.md", "README.ja.md", "mcp_config.json", "action.yml"]
-    .map((f) => path.join(ROOT, f))
-    .filter((f) => fs.existsSync(f)),
+// 2. Enforce zero local-path, mirror-registry, secret leakage, and zero UTF-8 BOM across public, test & packaged files
+const textExts = [".ts", ".js", ".mjs", ".md", ".json", ".html", ".txt", ".yml", ".yaml", ".svg"];
+const scanDirs = [
+  "src",
+  "skills",
+  "examples",
+  "bench",
+  "assets",
+  ".claude-plugin",
+  ".codex-plugin",
+  ".gemini-plugin",
+  ".github",
+  "docs",
+  "scripts",
+  "tests",
+];
+const rootFiles = [
+  "README.md",
+  "README.zh-CN.md",
+  "README.ja.md",
+  "mcp_config.json",
+  "action.yml",
+  "package.json",
+  "tsconfig.json",
+  ".gitignore",
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "LICENSE",
 ];
 
+const agensiPackageDir = path.join(ROOT, "dist", "agensi-package");
+const agensiListingFile = path.join(ROOT, "dist", "agensi_listing.md");
+const agensiFiles = [
+  ...walkFiles(agensiPackageDir, null, { skipDist: false }),
+  ...(fs.existsSync(agensiListingFile) ? [agensiListingFile] : []),
+];
+
+const scanFiles = [
+  ...scanDirs.flatMap((d) => walkFiles(path.join(ROOT, d), textExts)),
+  ...rootFiles.map((f) => path.join(ROOT, f)).filter((f) => fs.existsSync(f)),
+  ...agensiFiles,
+];
+
+const selfCheckRel = "scripts/check-boundaries.mjs";
+
+const seen = new Set();
 for (const file of scanFiles) {
-  const rel = path.relative(ROOT, file).replace(/\\/g, "/");
-  const content = fs.readFileSync(file, "utf8");
+  const norm = path.resolve(file);
+  if (seen.has(norm)) continue;
+  seen.add(norm);
+
+  const rel = path.relative(ROOT, norm).replace(/\\/g, "/");
+  const buf = fs.readFileSync(norm);
+  if (hasUtf8Bom(buf)) {
+    errors.push(`[bom] ${rel} contains a UTF-8 BOM (expected clean UTF-8 without BOM)`);
+  }
+  if (rel === selfCheckRel) continue;
+
+  const isTestFile = rel.startsWith("tests/");
+  const content = buf.toString("utf8");
   for (const leak of LEAK_PATTERNS) {
     leak.re.lastIndex = 0;
-    const hit = leak.re.exec(content);
-    if (hit) {
+    let hit;
+    while ((hit = leak.re.exec(content)) !== null) {
+      if (isTestFile && leak.name === "windows-user-path" && SYNTHETIC_TEST_USER_PATH_RE.test(hit[0])) {
+        continue;
+      }
       errors.push(`[leak:${leak.name}] ${rel} contains disallowed literal: ${hit[0]}`);
+      break;
     }
   }
 }
@@ -105,4 +166,7 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`Boundary & privacy check passed (${srcFiles.length} src files, ${scanFiles.length} scanned files).`);
+const agensiNote = agensiFiles.length > 0 ? `, including ${agensiFiles.length} dist/agensi files` : "";
+console.log(
+  `Boundary & privacy check passed (${srcFiles.length} src files, ${seen.size} scanned files${agensiNote}, 0 BOM, 0 leaks).`
+);

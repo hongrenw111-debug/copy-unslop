@@ -15,9 +15,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - run: npm install
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: npm run check
+      - run: npm run bench
       - run: npm run showcase
+      - run: git diff --exit-code examples/rendered/
+      - run: npm run agensi:package
+      - run: npm run check:boundaries

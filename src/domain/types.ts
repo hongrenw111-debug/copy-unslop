@@ -26,6 +26,7 @@ export interface NormalizedDocument {
   readonly lineStarts: readonly number[];
   readonly sourceLineOffset?: number;
   readonly firstLineColOffset?: number;
+  readonly sourceLineMap?: readonly number[];
   readonly stats: {
     readonly chars: number;
     readonly words: number;
@@ -86,6 +87,7 @@ export interface AuditReport {
   readonly normalizedText: string;
   readonly sourceLineOffset?: number;
   readonly firstLineColOffset?: number;
+  readonly sourceLineMap?: readonly number[];
   readonly facts: readonly string[];
 }
 

@@ -74,8 +74,19 @@ function parseArgv(argv: readonly string[]): ParsedArgs {
   const boolFlags = new Set(["json", "help"]);
 
   let i = 0;
+  let endOfOptions = false;
   while (i < argv.length) {
     const arg = argv[i]!;
+    if (endOfOptions) {
+      positionals.push(arg);
+      i += 1;
+      continue;
+    }
+    if (arg === "--") {
+      endOfOptions = true;
+      i += 1;
+      continue;
+    }
     if (arg === "-h" || arg === "--help") {
       flags.help = true;
       i += 1;
@@ -104,7 +115,7 @@ function parseArgv(argv: readonly string[]): ParsedArgs {
       const key = arg.slice(2);
       if (valueFlags.has(key)) {
         const next = argv[i + 1];
-        if (next === undefined || next.startsWith("--") || !next.trim()) {
+        if (next === undefined || next.startsWith("--") || /^-[A-Za-z]/.test(next) || !next.trim()) {
           throw new Error(`Missing value for --${key}`);
         }
         flags[key] = next;
@@ -117,6 +128,9 @@ function parseArgv(argv: readonly string[]): ParsedArgs {
         continue;
       }
       throw new Error(`Unknown flag: --${key}`);
+    }
+    if (arg.startsWith("-") && arg !== "-") {
+      throw new Error(`Unknown flag: ${arg}`);
     }
     positionals.push(arg);
     i += 1;
@@ -140,7 +154,7 @@ function readFactsFile(filePath: string): string[] {
   if (!fs.existsSync(filePath)) {
     throw new Error(`Facts file not found: ${filePath}`);
   }
-  const raw = fs.readFileSync(filePath, "utf8").trim();
+  const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "").trim();
   if (!raw) return [];
   if (filePath.toLowerCase().endsWith(".json")) {
     const parsed = JSON.parse(raw) as unknown;
@@ -150,7 +164,7 @@ function readFactsFile(filePath: string): string[] {
     return parsed.map((s) => s.trim()).filter(Boolean);
   }
   return raw
-    .split(/\r?\n/)
+    .split(/\r\n?|\n/)
     .map((line) => line.replace(/^\s*[-*•]\s*/, "").trim())
     .filter((line) => line.length > 0 && !line.startsWith("#"));
 }
@@ -283,6 +297,25 @@ function writeOutFile(filePath: string, content: string): void {
   fs.writeFileSync(filePath, content, "utf8");
 }
 
+const COMMAND_ALLOWED_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
+  audit: new Set(["facts", "forbidden", "locale", "channel", "title", "html", "sarif", "format", "json", "fail-on", "help"]),
+  diff: new Set(["facts", "forbidden", "locale", "channel", "title", "html", "sarif", "format", "json", "fail-on", "help"]),
+  showcase: new Set(["examples", "out", "help"]),
+  mcp: new Set(["help"]),
+};
+
+function validateCommandFlags(command: string, flags: Record<string, string | boolean>): void {
+  const allowed = COMMAND_ALLOWED_FLAGS[command];
+  if (!allowed) {
+    throw new Error(`Unknown command "${command}". Run --help for usage.`);
+  }
+  for (const key of Object.keys(flags)) {
+    if (!allowed.has(key)) {
+      throw new Error(`Flag --${key} is not supported for command "${command}"`);
+    }
+  }
+}
+
 function main(): void {
   let parsed: ParsedArgs;
   try {
@@ -297,13 +330,21 @@ function main(): void {
     process.exit(0);
   }
 
-  if (parsed.command === "mcp") {
-    startMcpStdioServer();
-    return;
-  }
-
   try {
+    validateCommandFlags(parsed.command, parsed.flags);
+
+    if (parsed.command === "mcp") {
+      if (parsed.positionals.length !== 0) {
+        throw new Error(`mcp takes no positional arguments (got ${parsed.positionals.length})`);
+      }
+      startMcpStdioServer();
+      return;
+    }
+
     if (parsed.command === "showcase") {
+      if (parsed.positionals.length !== 0) {
+        throw new Error(`showcase takes no positional arguments (got ${parsed.positionals.length})`);
+      }
       const examplesDir = typeof parsed.flags.examples === "string" ? parsed.flags.examples : "examples";
       const outDir = typeof parsed.flags.out === "string" ? parsed.flags.out : path.join(examplesDir, "rendered");
       runShowcase(examplesDir, outDir);
@@ -327,8 +368,10 @@ function main(): void {
     const title = typeof parsed.flags.title === "string" ? parsed.flags.title : undefined;
 
     if (parsed.command === "audit") {
-      const target = parsed.positionals[0];
-      if (!target) throw new Error("audit requires an input file path or '-' for stdin");
+      if (parsed.positionals.length !== 1) {
+        throw new Error(`audit requires exactly 1 input file path or '-' (got ${parsed.positionals.length})`);
+      }
+      const target = parsed.positionals[0]!;
       const text = readInputText(target);
       const report = auditCopy({ text, locale, channel, facts, forbidden, label: target });
       if (htmlOut) {
@@ -348,11 +391,11 @@ function main(): void {
     }
 
     if (parsed.command === "diff") {
-      const beforePath = parsed.positionals[0];
-      const afterPath = parsed.positionals[1];
-      if (!beforePath || !afterPath) {
-        throw new Error("diff requires <beforeFile> and <afterFile>");
+      if (parsed.positionals.length !== 2) {
+        throw new Error(`diff requires exactly 2 file paths: <beforeFile> <afterFile> (got ${parsed.positionals.length})`);
       }
+      const beforePath = parsed.positionals[0]!;
+      const afterPath = parsed.positionals[1]!;
       const diff = compareCopy(
         { text: readInputText(beforePath), locale, channel, facts, forbidden, label: beforePath },
         { text: readInputText(afterPath), label: afterPath },

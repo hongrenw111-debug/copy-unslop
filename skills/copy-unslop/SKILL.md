@@ -1,5 +1,6 @@
 ---
 name: copy-unslop
+version: 1.0.0
 description: Audit and rewrite AI-slop landing pages, launch posts, social copy, and ads across English, Chinese, and Japanese using deterministic slop, fact-grounding, and ad-law gates, then generate a Before/After interactive HTML redline report.
 ---
 

@@ -40,6 +40,7 @@
     "bench": "npm run build && node scripts/run-bench.mjs",
     "playground": "node scripts/build-playground.mjs --out examples/rendered",
     "showcase": "node dist/src/cli.js showcase --out examples/rendered && node scripts/build-playground.mjs --out examples/rendered",
+    "agensi:package": "npm run build && node scripts/build-agensi-package.mjs --verify",
     "check": "npm run typecheck && npm run check:boundaries && npm run build && npm run test"
   },
   "devDependencies": {

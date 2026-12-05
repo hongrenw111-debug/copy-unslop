@@ -122,16 +122,23 @@ export function renderAuditSarif(report: AuditReport, options: SarifOptions = {}
 
   const lineOffset = report.sourceLineOffset ?? 0;
   const colOffset = report.firstLineColOffset ?? 0;
+  const lineMap = report.sourceLineMap;
+  const mapSourceLine = (normLine: number): number => {
+    if (lineMap && normLine >= 1 && normLine <= lineMap.length) {
+      return lineMap[normLine - 1]!;
+    }
+    return normLine + lineOffset;
+  };
 
   const results = report.findings.map((f) => {
     const rawStart = offsetToLineCol(lineStarts, f.start, textLen);
     const endOffset = Math.max(f.end, Math.min(textLen, f.start + 1));
     const rawEnd = offsetToLineCol(lineStarts, endOffset, textLen);
 
-    const startLine = rawStart.line + lineOffset;
-    const startColumn = rawStart.line === 1 ? rawStart.column + colOffset : rawStart.column;
-    const endLine = rawEnd.line + lineOffset;
-    const endColumn = rawEnd.line === 1 ? rawEnd.column + colOffset : rawEnd.column;
+    const startLine = mapSourceLine(rawStart.line);
+    const startColumn = !lineMap && rawStart.line === 1 ? rawStart.column + colOffset : rawStart.column;
+    const endLine = mapSourceLine(rawEnd.line);
+    const endColumn = !lineMap && rawEnd.line === 1 ? rawEnd.column + colOffset : rawEnd.column;
     const fingerprint = fnv1aHex(`${uri}|${f.id}|${startLine}:${startColumn}|${f.matched}`);
 
     return {

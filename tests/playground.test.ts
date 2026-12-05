@@ -95,6 +95,26 @@ test("Browser playground bundle runs in an isolated no-Node VM with exact engine
       htmlSource.includes(`parts.push("--forbidden='" + safeForbidden.replace(/'/g, "'\\\\''") + "'")`),
       "Copy CLI must single-quote --forbidden=... to prevent shell expansion and flag-prefix errors"
     );
+    assert.ok(
+      htmlSource.includes(".split(/\\r\\n?|\\n/)"),
+      "Playground parseFacts must handle standalone CR line endings"
+    );
+
+    // Gate: checked-in examples/rendered/playground-engine.js & playground.html must match fresh build byte-for-byte (LF-normalized)
+    const repoEnginePath = path.resolve("examples/rendered/playground-engine.js");
+    const repoHtmlPath = path.resolve("examples/rendered/playground.html");
+    const normLf = (s: string) => s.replace(/\r\n/g, "\n");
+    assert.equal(
+      normLf(fs.readFileSync(repoEnginePath, "utf8")),
+      normLf(bundleSource),
+      'Committed examples/rendered/playground-engine.js is stale; run "npm run showcase"'
+    );
+    assert.equal(
+      normLf(fs.readFileSync(repoHtmlPath, "utf8")),
+      normLf(htmlSource),
+      'Committed examples/rendered/playground.html is stale; run "npm run showcase"'
+    );
+
     const dashForbiddenRun = spawnSync(
       process.execPath,
       [path.resolve("dist/src/cli.js"), "audit", "-", "--forbidden=--foo"],

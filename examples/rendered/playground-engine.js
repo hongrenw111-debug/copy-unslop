@@ -71,9 +71,48 @@ exports.normalizeInput = normalizeInput;
 const types_js_1 = require("../domain/types.js");
 const HTML_DOC_PREFIX_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i;
 const HTML_BLOCK_TAG_RE = /<\/?(?:html|head|body|main|section|article|aside|header|footer|nav|div|h[1-6]|p|ul|ol|li|table|thead|tbody|tr|blockquote|pre|hr)\b[^>]*>/gi;
-const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---\r?\n/;
+const HTML_DOCTYPE_RE = /<!doctype\b[^>]*>/gi;
+const HTML_HEAD_RE = /<head\b[^>]*>[\s\S]*?<\/head\s*>/gi;
+const HTML_STRIP_BLOCK_RE = /<(script|style|noscript|svg|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const HTML_SPLIT_BOUNDARY_RE = /<br\s*\/?>|<\/(?:h[1-6]|p|div|section|article|li|tr|blockquote|header|footer|main|aside|nav)\s*>/gi;
+const EMPTY_FRONTMATTER_RE = /^---\n---(?:\n|$)/;
+const NONEMPTY_FRONTMATTER_RE = /^---\n([\s\S]*?)\n---(?:\n|$)/;
+const YAML_KEY_LINE_RE = /^[A-Za-z0-9_.-]+\s*:/;
+const YAML_ALLOWED_LINE_RE = /^(?:[A-Za-z0-9_.-]+\s*:|\s+\S|-\s+\S)/;
+const MD_HEADING_LINE_RE = /^#{1,6}\s+/;
 const INLINE_TAG_RE = /<\/?(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|label|mark|q|rb|rp|rt|rtc|ruby|s|samp|small|span|strong|sub|sup|time|u|var|wbr)\b(?:\s+[^<>]*?)?\/?>/gi;
 const GENERIC_HTML_TAG_RE = /<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:\s+[^<>]*?)?\/?>/g;
+function matchYamlFrontmatter(text) {
+    const empty = EMPTY_FRONTMATTER_RE.exec(text);
+    if (empty)
+        return empty[0];
+    const nonEmpty = NONEMPTY_FRONTMATTER_RE.exec(text);
+    if (!nonEmpty)
+        return null;
+    const lines = (nonEmpty[1] ?? "").split("\n");
+    let hasYamlKey = false;
+    for (const line of lines) {
+        if (line.trim() === "")
+            continue;
+        if (MD_HEADING_LINE_RE.test(line))
+            return null;
+        if (YAML_KEY_LINE_RE.test(line)) {
+            hasYamlKey = true;
+            continue;
+        }
+        if (!YAML_ALLOWED_LINE_RE.test(line))
+            return null;
+    }
+    return hasYamlKey ? nonEmpty[0] : null;
+}
+function preserveNewlinesOnly(match) {
+    const nl = match.match(/\n/g);
+    return nl ? "\n".repeat(nl.length) : "";
+}
+function preserveNewlinesOrSpace(match) {
+    const nl = match.match(/\n/g);
+    return nl ? "\n".repeat(nl.length) : " ";
+}
 const HTML_ENTITIES = {
     "&amp;": "&",
     "&lt;": "<",
@@ -104,48 +143,62 @@ function decodeHtmlEntities(input) {
     });
 }
 function stripHtmlToReadableText(raw) {
-    let out = raw
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/<(script|style|noscript|svg|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "\n")
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/(?:h[1-6]|p|div|section|article|li|tr|blockquote|header|footer|main|aside|nav)\s*>/gi, "\n")
-        .replace(/<li\b[^>]*>/gi, "- ")
-        .replace(INLINE_TAG_RE, "")
-        .replace(GENERIC_HTML_TAG_RE, " ");
-    out = decodeHtmlEntities(out);
-    const lines = out
-        .replace(/\r\n/g, "\n")
-        .split("\n")
-        .map((line) => line.replace(/[ \t\f\v]+/g, " ").trim());
+    const SPLIT_MARK = "\u0000";
+    const out = raw
+        .replace(/\u0000/g, "")
+        .replace(/\r\n?/g, "\n")
+        .replace(/<!--[\s\S]*?-->/g, preserveNewlinesOnly)
+        .replace(HTML_DOCTYPE_RE, preserveNewlinesOnly)
+        .replace(HTML_HEAD_RE, preserveNewlinesOnly)
+        .replace(HTML_STRIP_BLOCK_RE, preserveNewlinesOnly)
+        .replace(HTML_SPLIT_BOUNDARY_RE, (m) => `${preserveNewlinesOnly(m)}${SPLIT_MARK}`)
+        .replace(/<li\b[^>]*>/gi, (m) => `${preserveNewlinesOnly(m)}- `)
+        .replace(INLINE_TAG_RE, preserveNewlinesOnly)
+        .replace(GENERIC_HTML_TAG_RE, preserveNewlinesOrSpace);
+    const rawLines = out.split("\n");
     const compact = [];
+    const lineMap = [];
     let blankStreak = 0;
-    for (const line of lines) {
-        if (line.length === 0) {
-            blankStreak += 1;
-            if (blankStreak <= 1 && compact.length > 0)
-                compact.push("");
+    for (let i = 0; i < rawLines.length; i += 1) {
+        const rawLineNum = i + 1;
+        const segments = rawLines[i].split(SPLIT_MARK);
+        let emitted = false;
+        for (const seg of segments) {
+            const cleaned = decodeHtmlEntities(seg).replace(/[ \t\f\v]+/g, " ").trim();
+            if (cleaned.length > 0) {
+                blankStreak = 0;
+                compact.push(cleaned);
+                lineMap.push(rawLineNum);
+                emitted = true;
+            }
         }
-        else {
-            blankStreak = 0;
-            compact.push(line);
+        if (!emitted) {
+            blankStreak += 1;
+            if (blankStreak <= 1 && compact.length > 0) {
+                compact.push("");
+                lineMap.push(rawLineNum);
+            }
         }
     }
-    while (compact.length > 0 && compact[compact.length - 1] === "")
+    while (compact.length > 0 && compact[compact.length - 1] === "") {
         compact.pop();
-    return compact.join("\n");
+        lineMap.pop();
+    }
+    return { text: compact.join("\n"), lineMap };
 }
 function detectSourceKind(raw, hint) {
     if (hint && hint !== "auto")
         return hint;
-    if (HTML_DOC_PREFIX_RE.test(raw))
+    const cleaned = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    if (HTML_DOC_PREFIX_RE.test(cleaned))
         return "html";
-    if (FRONTMATTER_RE.test(raw))
+    if (matchYamlFrontmatter(cleaned) !== null)
         return "markdown";
-    const hasMdHeadingOrList = /(?:^|\n)#{1,6}\s+\S|\*\*[^*\n]+\*\*|(?:^|\n)\s*[-*]\s+\S/.test(raw);
-    const blockTagMatches = raw.match(HTML_BLOCK_TAG_RE) ?? [];
+    const hasMdHeadingOrList = /(?:^|\n)#{1,6}\s+\S|\*\*[^*\n]+\*\*|(?:^|\n)\s*[-*]\s+\S/.test(cleaned);
+    const blockTagMatches = cleaned.match(HTML_BLOCK_TAG_RE) ?? [];
     if (blockTagMatches.length >= 2 && !hasMdHeadingOrList)
         return "html";
-    if (blockTagMatches.length >= 1 && !hasMdHeadingOrList && /^\s*</.test(raw))
+    if (blockTagMatches.length >= 1 && !hasMdHeadingOrList && /^\s*</.test(cleaned))
         return "html";
     if (hasMdHeadingOrList)
         return "markdown";
@@ -209,21 +262,24 @@ function countSentences(text) {
     return Math.max(1, parts.length);
 }
 function normalizeInput(input) {
-    const raw = input.text.replace(/\r\n/g, "\n");
+    const raw = input.text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
     const sourceKind = detectSourceKind(raw, input.sourceKind);
     let sourceLineOffset = 0;
     let firstLineColOffset = 0;
+    let sourceLineMap;
     let text;
     if (sourceKind === "html") {
-        text = stripHtmlToReadableText(raw);
+        const htmlParsed = stripHtmlToReadableText(raw);
+        text = htmlParsed.text;
+        sourceLineMap = htmlParsed.lineMap;
     }
     else {
         text = raw;
         if (sourceKind === "markdown") {
-            const fmMatch = FRONTMATTER_RE.exec(text);
-            if (fmMatch) {
-                sourceLineOffset += (fmMatch[0].match(/\n/g) ?? []).length;
-                text = text.slice(fmMatch[0].length);
+            const fm = matchYamlFrontmatter(text);
+            if (fm !== null) {
+                sourceLineOffset += (fm.match(/\n/g) ?? []).length;
+                text = text.slice(fm.length);
             }
         }
         const leadMatch = /^[\s]+/.exec(text);
@@ -253,6 +309,7 @@ function normalizeInput(input) {
         lineStarts,
         sourceLineOffset,
         firstLineColOffset,
+        ...(sourceLineMap ? { sourceLineMap } : {}),
         stats: {
             chars: text.length,
             words: countWords(text),
@@ -1551,6 +1608,7 @@ function auditCopy(input) {
         normalizedText: doc.text,
         sourceLineOffset: doc.sourceLineOffset ?? 0,
         firstLineColOffset: doc.firstLineColOffset ?? 0,
+        ...(doc.sourceLineMap ? { sourceLineMap: doc.sourceLineMap } : {}),
         facts,
     };
 }
@@ -1794,14 +1852,21 @@ function renderAuditSarif(report, options = {}) {
     }));
     const lineOffset = report.sourceLineOffset ?? 0;
     const colOffset = report.firstLineColOffset ?? 0;
+    const lineMap = report.sourceLineMap;
+    const mapSourceLine = (normLine) => {
+        if (lineMap && normLine >= 1 && normLine <= lineMap.length) {
+            return lineMap[normLine - 1];
+        }
+        return normLine + lineOffset;
+    };
     const results = report.findings.map((f) => {
         const rawStart = offsetToLineCol(lineStarts, f.start, textLen);
         const endOffset = Math.max(f.end, Math.min(textLen, f.start + 1));
         const rawEnd = offsetToLineCol(lineStarts, endOffset, textLen);
-        const startLine = rawStart.line + lineOffset;
-        const startColumn = rawStart.line === 1 ? rawStart.column + colOffset : rawStart.column;
-        const endLine = rawEnd.line + lineOffset;
-        const endColumn = rawEnd.line === 1 ? rawEnd.column + colOffset : rawEnd.column;
+        const startLine = mapSourceLine(rawStart.line);
+        const startColumn = !lineMap && rawStart.line === 1 ? rawStart.column + colOffset : rawStart.column;
+        const endLine = mapSourceLine(rawEnd.line);
+        const endColumn = !lineMap && rawEnd.line === 1 ? rawEnd.column + colOffset : rawEnd.column;
         const fingerprint = fnv1aHex(`${uri}|${f.id}|${startLine}:${startColumn}|${f.matched}`);
         return {
             ruleId: f.id,

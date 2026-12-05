@@ -63,14 +63,16 @@ runs:
   steps:
     - name: Build copy-unslop engine
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
-        if [ ! -f "${{ github.action_path }}/dist/src/cli.js" ]; then
-          if [ -f "${{ github.action_path }}/package-lock.json" ]; then
-            npm --prefix "${{ github.action_path }}" ci --ignore-scripts
+        if [ ! -f "$ACTION_PATH/dist/src/cli.js" ]; then
+          if [ -f "$ACTION_PATH/package-lock.json" ]; then
+            npm --prefix "$ACTION_PATH" ci --include=dev --ignore-scripts
           else
-            npm --prefix "${{ github.action_path }}" install --ignore-scripts --no-audit --no-fund
+            npm --prefix "$ACTION_PATH" install --include=dev --ignore-scripts --no-audit --no-fund
           fi
-          npm --prefix "${{ github.action_path }}" run build
+          npm --prefix "$ACTION_PATH" run build
         fi
 
     - name: Run copy-unslop audit
@@ -92,11 +94,20 @@ runs:
           const fs = require("node:fs");
           const path = require("node:path");
           const cli = path.join(process.env.ACTION_PATH, "dist/src/cli.js");
-          const args = [cli, "audit", process.env.INPUT_FILE, "--locale", process.env.INPUT_LOCALE, "--channel", process.env.INPUT_CHANNEL, "--fail-on", process.env.INPUT_FAIL_ON, "--json"];
-          if (process.env.INPUT_FACTS) args.push("--facts", process.env.INPUT_FACTS);
-          if (process.env.INPUT_FORBIDDEN) args.push(`--forbidden=${process.env.INPUT_FORBIDDEN}`);
-          if (process.env.INPUT_SARIF_FILE) args.push("--sarif", process.env.INPUT_SARIF_FILE);
-          if (process.env.INPUT_HTML_FILE) args.push("--html", process.env.INPUT_HTML_FILE);
+          const inputFile = (process.env.INPUT_FILE || "").trim();
+          const inputFacts = (process.env.INPUT_FACTS || "").trim();
+          const inputForbidden = (process.env.INPUT_FORBIDDEN || "").trim();
+          const inputSarif = (process.env.INPUT_SARIF_FILE || "").trim();
+          const inputHtml = (process.env.INPUT_HTML_FILE || "").trim();
+          const inputLocale = (process.env.INPUT_LOCALE || "auto").trim() || "auto";
+          const inputChannel = (process.env.INPUT_CHANNEL || "landing").trim() || "landing";
+          const inputFailOn = (process.env.INPUT_FAIL_ON || "block").trim() || "block";
+          const args = [cli, "audit", "--locale", inputLocale, "--channel", inputChannel, "--fail-on", inputFailOn, "--json"];
+          if (inputFacts) args.push(`--facts=${inputFacts}`);
+          if (inputForbidden) args.push(`--forbidden=${inputForbidden}`);
+          if (inputSarif) args.push(`--sarif=${inputSarif}`);
+          if (inputHtml) args.push(`--html=${inputHtml}`);
+          args.push("--", inputFile);
           const res = spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
           if (res.stderr) process.stderr.write(res.stderr);
           const out = process.env.GITHUB_OUTPUT;
@@ -109,8 +120,15 @@ runs:
             if (out) fs.appendFileSync(out, "sarif_generated=false\n");
             process.exit(res.status ?? 2);
           }
-          const sarifCreated = Boolean(process.env.INPUT_SARIF_FILE && fs.existsSync(process.env.INPUT_SARIF_FILE));
-          const report = JSON.parse(res.stdout);
+          let report;
+          try {
+            report = JSON.parse(res.stdout);
+          } catch (err) {
+            if (out) fs.appendFileSync(out, "sarif_generated=false\n");
+            console.error(`[copy-unslop] invalid JSON stdout: ${err instanceof Error ? err.message : String(err)}`);
+            process.exit(res.status && res.status !== 0 ? res.status : 2);
+          }
+          const sarifCreated = Boolean(inputSarif && fs.existsSync(inputSarif));
           if (out) {
             fs.appendFileSync(out, `shippable=${report.scores.shippable}\noverall_score=${report.scores.overall}\nblock_count=${report.counts.block}\nwarn_count=${report.counts.warn}\nsarif_generated=${sarifCreated}\n`);
           }
